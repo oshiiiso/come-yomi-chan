@@ -136,6 +136,20 @@ test('ランキングサンプルはダイヤモードでも返す', () => {
   assert.ok(sample.entries.every((row) => row.count > 0));
 });
 
+test('ランキングサンプルは両方モードでいいねとダイヤの2表を返す', () => {
+  const sample = buildLikeRankingSample({
+    ...DEFAULT_CONFIG,
+    overlayLikeRankingMax: 3,
+    overlayRankingMode: 'both-vertical',
+  });
+  assert.equal(sample.mode, 'both-vertical');
+  assert.equal(sample.entries.length, 3);
+  assert.ok(Array.isArray(sample.diamondsEntries));
+  assert.equal(sample.diamondsEntries?.length, 3);
+  assert.ok(sample.entries.every((row) => row.count > 0));
+  assert.ok(sample.diamondsEntries?.every((row) => row.count > 0));
+});
+
 test('ランキングサンプルは短い名前と長い名前と絵文字名を含む', () => {
   const sample = buildLikeRankingSample({
     ...DEFAULT_CONFIG,

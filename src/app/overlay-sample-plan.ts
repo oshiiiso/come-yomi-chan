@@ -6,9 +6,11 @@ import {
 } from '../shared/event-alert';
 import { pickEventTemplates } from '../shared/event-templates';
 import {
+  isOverlayRankingBothMode,
   normalizeOverlayLikeRankingMax,
   normalizeOverlayRankingMode,
   type OverlayRankingPayload,
+  type RankEntry,
 } from '../shared/like-ranking';
 import { MSG } from '../shared/messages';
 import {
@@ -378,53 +380,71 @@ export function buildAlertSamplePlan(
   return samples;
 }
 
-/** ランキング用サンプル（表示人数・モードに合わせる・名前バリエーション込み） */
-export function buildRankingSample(config: AppConfig): OverlayRankingPayload {
-  const max = normalizeOverlayLikeRankingMax(config.overlayLikeRankingMax);
-  const mode = normalizeOverlayRankingMode(config.overlayRankingMode);
+function buildMetricRankingSample(
+  metric: 'likes' | 'diamonds',
+  max: number,
+  phase: number,
+): RankEntry[] {
   const base = RANKING_SAMPLE_ENTRIES.slice(0, max);
   const countOf = (row: (typeof RANKING_SAMPLE_ENTRIES)[number]) =>
-    mode === 'diamonds' ? row.diamonds : row.likes;
-  // 1人のときは候補全体の長さで回し、数値変化でふわっと／強調を見せる
+    metric === 'diamonds' ? row.diamonds : row.likes;
   const phaseMod =
     base.length <= 1 ? Math.max(1, RANKING_SAMPLE_ENTRIES.length) : Math.max(1, base.length);
-  const phase = rankingSamplePhase % phaseMod;
-  rankingSamplePhase += 1;
-
-  let entries: OverlayRankingPayload['entries'];
+  const safePhase = phase % phaseMod;
   if (base.length === 1) {
     const row = base[0];
     const persona = personaOf(row.persona);
     const pool = RANKING_SAMPLE_ENTRIES.map(countOf);
-    entries = [
+    return [
       {
         uniqueId: `ranking_sample_${row.id}`,
         nickname: persona.nickname,
-        count: pool[phase] ?? countOf(row),
+        count: pool[safePhase] ?? countOf(row),
+        likes: metric === 'likes' ? pool[safePhase] ?? countOf(row) : row.likes,
+        diamonds: metric === 'diamonds' ? pool[safePhase] ?? countOf(row) : row.diamonds,
         avatarUrl: '/overlay/preview-avatar.svg',
       },
     ];
-  } else {
-    // 数値だけ回し、同じ uniqueId のまま順位が入れ替わる（FLIP / ふわっと確認用）
-    const baseCounts = base.map(countOf);
-    const rotatedCounts = [...baseCounts.slice(phase), ...baseCounts.slice(0, phase)];
-    entries = base
-      .map((row, index) => {
-        const persona = personaOf(row.persona);
-        return {
-          uniqueId: `ranking_sample_${row.id}`,
-          nickname: persona.nickname,
-          count: rotatedCounts[index] ?? 0,
-          avatarUrl: '/overlay/preview-avatar.svg',
-        };
-      })
-      .sort((left, right) => right.count - left.count || left.uniqueId.localeCompare(right.uniqueId));
   }
+  const baseCounts = base.map(countOf);
+  const rotatedCounts = [...baseCounts.slice(safePhase), ...baseCounts.slice(0, safePhase)];
+  return base
+    .map((row, index) => {
+      const persona = personaOf(row.persona);
+      const count = rotatedCounts[index] ?? 0;
+      return {
+        uniqueId: `ranking_sample_${row.id}`,
+        nickname: persona.nickname,
+        count,
+        likes: metric === 'likes' ? count : row.likes,
+        diamonds: metric === 'diamonds' ? count : row.diamonds,
+        avatarUrl: '/overlay/preview-avatar.svg',
+      };
+    })
+    .sort((left, right) => right.count - left.count || left.uniqueId.localeCompare(right.uniqueId));
+}
+
+/** ランキング用サンプル（表示人数・モードに合わせる・名前バリエーション込み） */
+export function buildRankingSample(config: AppConfig): OverlayRankingPayload {
+  const max = normalizeOverlayLikeRankingMax(config.overlayLikeRankingMax);
+  const mode = normalizeOverlayRankingMode(config.overlayRankingMode);
+  const phase = rankingSamplePhase;
+  rankingSamplePhase += 1;
+  if (isOverlayRankingBothMode(mode)) {
+    return {
+      enabled: true,
+      max,
+      mode,
+      entries: buildMetricRankingSample('likes', max, phase),
+      diamondsEntries: buildMetricRankingSample('diamonds', max, phase + 1),
+    };
+  }
+  const metric = mode === 'diamonds' ? 'diamonds' : 'likes';
   return {
     enabled: true,
     max,
     mode,
-    entries,
+    entries: buildMetricRankingSample(metric, max, phase),
   };
 }
 

@@ -114,8 +114,10 @@ export const MSG = {
     overlayRankingModeLabel: 'ランキングの種類',
     overlayRankingModeLikes: 'いいね',
     overlayRankingModeDiamonds: 'ダイヤ',
+    overlayRankingModeBothVertical: '両方（縦）',
+    overlayRankingModeBothHorizontal: '両方（横）',
     overlayRankingModeHint:
-      'いいねはセッション中のいいね累計、ダイヤは通常ギフトの個数×ダイヤの累計です。',
+      'いいねはセッション中のいいね累計、ダイヤは通常ギフトの個数×ダイヤの累計です。両方はいいね表とダイヤ表を並べます（左／上がいいね）。',
     overlayRankingLikeSyncLabel: 'いいねの更新',
     overlayRankingLikeSyncLive: '常時',
     overlayRankingLikeSyncPoll: 'ポーリング',
@@ -215,18 +217,19 @@ export const MSG = {
     giftChimeVolumeLabel: '音量',
     giftChimeCommonVolumeLabel: '共通の音量',
     giftChimeCommonVolumeHint:
-      'テンプレ音（個別音を選んでいないギフト）の音量です。一覧の音量バーは個別ファイル音のときだけ変えられます。',
+      '帯に入らないギフトのテンプレ音量です。一覧の音量バーは個別ファイル音のときだけ変えられます。',
     giftChimeTestButton: '再生',
     giftChimeStopButton: '停止',
     giftChimeTestFailed: '効果音のテストに失敗しました',
     soundFilesMissing:
       '一部の効果音ファイルが見つかりません。テンプレ音で代用します。ファイルをもう一度選んでください。',
     giftChimeDiamondBandsHint:
-      '上限を空にすると、それ以上のダイヤもその帯に含めます。\n\nどの帯にも入らないダイヤは鳴りません。帯が重なると保存できません。',
+      '上限を空にすると、それ以上のダイヤもその帯に含めます。帯は1つ以上必要です。帯に入らないダイヤは共通の音になります。帯が重なると保存できません。',
     giftChimeDiamondMinPlaceholder: '下限',
     giftChimeDiamondMaxPlaceholder: '上限（空可）',
     giftChimeDiamondBandAdd: '帯を追加',
     giftChimeDiamondBandMaxReached: 'ダイヤ数の帯は 30 個までです',
+    giftChimeDiamondBandMinRequired: 'ダイヤ数の帯は1つ以上必要です',
     giftChimeDiamondBandTest: 'テスト送信',
     giftChimeDiamondBandRemove: '削除',
     nicknameAddNeedBoth: 'TikTok ID と呼び方の両方を入れてください',
@@ -251,8 +254,8 @@ export const MSG = {
     operationsMenu: '操作',
     speechPaused: '読み上げを一時停止しました',
     speechResumed: '読み上げを再開しました',
-    commentSoundMuted: 'コメントサウンドを一時ミュートしました',
-    commentSoundUnmuted: 'コメントサウンドのミュートを解除しました',
+    commentSoundMuted: '読み上げと効果音を一時ミュートしました',
+    commentSoundUnmuted: '読み上げと効果音のミュートを解除しました',
     hotkeyPress: 'キーを押す',
     hotkeyUnset: '消す',
     hotkeyHint:
@@ -731,6 +734,8 @@ export function getRendererCopy(): {
     overlayRankingModeLabel: string;
     overlayRankingModeLikes: string;
     overlayRankingModeDiamonds: string;
+    overlayRankingModeBothVertical: string;
+    overlayRankingModeBothHorizontal: string;
     overlayRankingModeHint: string;
     overlayRankingLikeSyncLabel: string;
     overlayRankingLikeSyncLive: string;
@@ -828,6 +833,7 @@ export function getRendererCopy(): {
     giftChimeDiamondMaxPlaceholder: string;
     giftChimeDiamondBandAdd: string;
     giftChimeDiamondBandMaxReached: string;
+    giftChimeDiamondBandMinRequired: string;
     giftChimeDiamondBandTest: string;
     giftChimeDiamondBandRemove: string;
     nicknameAddNeedBoth: string;
@@ -1128,6 +1134,8 @@ export function getRendererCopy(): {
     overlayRankingModeLabel: MSG.ui.overlayRankingModeLabel,
     overlayRankingModeLikes: MSG.ui.overlayRankingModeLikes,
     overlayRankingModeDiamonds: MSG.ui.overlayRankingModeDiamonds,
+    overlayRankingModeBothVertical: MSG.ui.overlayRankingModeBothVertical,
+    overlayRankingModeBothHorizontal: MSG.ui.overlayRankingModeBothHorizontal,
     overlayRankingModeHint: MSG.ui.overlayRankingModeHint,
     overlayRankingLikeSyncLabel: MSG.ui.overlayRankingLikeSyncLabel,
     overlayRankingLikeSyncLive: MSG.ui.overlayRankingLikeSyncLive,
@@ -1225,6 +1233,7 @@ export function getRendererCopy(): {
     giftChimeDiamondMaxPlaceholder: MSG.ui.giftChimeDiamondMaxPlaceholder,
     giftChimeDiamondBandAdd: MSG.ui.giftChimeDiamondBandAdd,
     giftChimeDiamondBandMaxReached: MSG.ui.giftChimeDiamondBandMaxReached,
+    giftChimeDiamondBandMinRequired: MSG.ui.giftChimeDiamondBandMinRequired,
     giftChimeDiamondBandTest: MSG.ui.giftChimeDiamondBandTest,
     giftChimeDiamondBandRemove: MSG.ui.giftChimeDiamondBandRemove,
     nicknameAddNeedBoth: MSG.ui.nicknameAddNeedBoth,

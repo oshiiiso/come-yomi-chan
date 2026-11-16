@@ -483,15 +483,24 @@ function paintTemplateGiftChimeVolumes() {
   if (!list) {
     return;
   }
-  const common = String(giftChimeCommonVolumeValue());
-  for (const wrap of list.querySelectorAll('.gift-chime-row__volume.is-disabled')) {
+  for (const row of list.querySelectorAll('.gift-chime-row')) {
+    const wrap = row.querySelector('.gift-chime-row__volume.is-disabled');
+    if (!(wrap instanceof HTMLElement)) {
+      continue;
+    }
+    const id = String(row.dataset.giftCatalogId || '').trim();
+    const volume = String(
+      id && typeof resolveGiftChimePlaybackForId === 'function'
+        ? resolveGiftChimePlaybackForId(id).volume
+        : giftChimeCommonVolumeValue(),
+    );
     const range = wrap.querySelector('input[type="range"]');
     const number = wrap.querySelector('input[type="number"]');
     if (range instanceof HTMLInputElement) {
-      range.value = common;
+      range.value = volume;
     }
     if (number instanceof HTMLInputElement) {
-      number.value = common;
+      number.value = volume;
     }
     paintSoundVolumeMeterPos(wrap);
   }
@@ -514,14 +523,70 @@ function clearGiftChimeCustomSound(id) {
   return changed;
 }
 
+function findGiftChimeBandForDiamondsUi(diamondCount, bands) {
+  const count = Math.max(0, Math.floor(Number(diamondCount) || 0));
+  for (const band of bands || []) {
+    const min = Math.max(0, Math.floor(Number(band.minDiamonds) || 0));
+    const maxRaw = band.maxDiamonds;
+    const max =
+      maxRaw == null || maxRaw === ''
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, Math.floor(Number(maxRaw) || 0));
+    if (count >= min && count <= max) {
+      return band;
+    }
+  }
+  return null;
+}
+
+function giftDiamondCountForChimeId(id) {
+  const key = String(id || '').trim();
+  const gift = (cachedGiftCatalog || []).find((row) => String(row?.id || '') === key);
+  return Math.max(0, Number(gift?.diamondCount) || 0);
+}
+
+/** 個別ファイル → ダイヤ帯 → 共通。試し聞きはチェックを見ない。 */
+function resolveGiftChimePlaybackForId(id) {
+  const key = String(id || '').trim();
+  const custom = giftChimeByGiftId[key];
+  if (custom?.kind === 'file') {
+    return {
+      sound: custom,
+      volume: giftChimeVolumeValueForId(key),
+    };
+  }
+  const bands =
+    typeof collectGiftChimeDiamondBandsUi === 'function'
+      ? collectGiftChimeDiamondBandsUi()
+      : typeof giftChimeDiamondBandsState !== 'undefined'
+        ? giftChimeDiamondBandsState
+        : [];
+  const band = findGiftChimeBandForDiamondsUi(giftDiamondCountForChimeId(key), bands);
+  if (band) {
+    const sound =
+      band.sound?.kind === 'file' && band.sound.fileName
+        ? band.sound
+        : { kind: 'template', id: 'gift' };
+    return {
+      sound,
+      volume: normalizeGiftChimeVolumeValue(band.volume),
+    };
+  }
+  const common =
+    typeof giftChimeSoundRef !== 'undefined' && giftChimeSoundRef
+      ? giftChimeSoundRef
+      : { kind: 'template', id: 'gift' };
+  return {
+    sound: common,
+    volume:
+      typeof giftChimeVolume !== 'undefined'
+        ? normalizeGiftChimeVolumeValue(giftChimeVolume)
+        : DEFAULT_GIFT_CHIME_VOLUME,
+  };
+}
+
 function resolveGiftChimeSoundForId(id) {
-  if (giftChimeByGiftId[id]) {
-    return giftChimeByGiftId[id];
-  }
-  if (typeof giftChimeSoundRef !== 'undefined' && giftChimeSoundRef) {
-    return giftChimeSoundRef;
-  }
-  return { kind: 'template', id: 'gift' };
+  return resolveGiftChimePlaybackForId(id).sound;
 }
 
 function normalizeGiftChimeSoundRef(raw) {
@@ -870,14 +935,15 @@ function renderGiftSpeakList() {
     }
 
     const volumeLocked = !hasCustomSound;
+    const playbackVolume = resolveGiftChimePlaybackForId(id).volume;
     const volumeWrap = createGiftChimeVolumeControls({
       ariaLabel: `${giftName} の音量`,
-      initialValue: giftChimeVolumeValueForId(id),
+      initialValue: volumeLocked ? playbackVolume : giftChimeVolumeValueForId(id),
       dataset: volumeLocked ? {} : { giftChimeVolume: id },
       disabled: volumeLocked,
       disabledTitle:
         uiCopy.giftChimeCommonVolumeHint ||
-        'テンプレ音の音量は共通の音でまとめて設定します',
+        '帯に入らないギフトのテンプレ音量は共通の音で設定します',
     });
 
     row.append(testBtn, enable, giftCell, soundCell, volumeWrap);
@@ -922,21 +988,15 @@ async function previewGiftChimeForId(giftId) {
   if (!id) {
     return;
   }
+  const playback = resolveGiftChimePlaybackForId(id);
   if (typeof toggleGiftChimePreview === 'function') {
-    await toggleGiftChimePreview(
-      id,
-      resolveGiftChimeSoundForId(id),
-      giftChimeVolumeValueForId(id),
-    );
+    await toggleGiftChimePreview(id, playback.sound, playback.volume);
     return;
   }
   if (!window.liveTts?.previewSound) {
     return;
   }
-  const result = await window.liveTts.previewSound(
-    resolveGiftChimeSoundForId(id),
-    giftChimeVolumeValueForId(id),
-  );
+  const result = await window.liveTts.previewSound(playback.sound, playback.volume);
   if (result && result.ok === false) {
     setToast(result.message || uiCopy.giftChimeTestFailed || '効果音のテストに失敗しました', true);
   }

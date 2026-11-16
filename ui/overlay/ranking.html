@@ -16,13 +16,28 @@
         }
       })();
     </script>
-    <link rel="stylesheet" href="/overlay/likes.css?v=row10" />
+    <link rel="stylesheet" href="/overlay/likes.css?v=both3" />
   </head>
   <body>
     <div class="likes-root" id="likes-root" aria-live="polite">
-      <ol class="likes-list" id="likes-list" hidden></ol>
+      <div class="likes-boards" id="likes-boards" data-layout="single">
+        <section class="likes-board" id="likes-board-likes" data-board="likes" data-show-title="0" hidden>
+          <h2 class="likes-board-title" id="likes-board-title-likes">
+            <span class="likes-board-title__unit" aria-hidden="true"></span>
+            <span class="likes-board-title__text">いいね</span>
+          </h2>
+          <ol class="likes-list" id="likes-list" hidden></ol>
+        </section>
+        <section class="likes-board" id="likes-board-diamonds" data-board="diamonds" data-show-title="0" hidden>
+          <h2 class="likes-board-title" id="likes-board-title-diamonds">
+            <span class="likes-board-title__unit" aria-hidden="true"></span>
+            <span class="likes-board-title__text">ダイヤ</span>
+          </h2>
+          <ol class="likes-list" id="likes-list-diamonds" hidden></ol>
+        </section>
+      </div>
     </div>
     <script src="/overlay/name-colors.js?v=rk3"></script>
-    <script src="/overlay/likes.js?v=row9"></script>
+    <script src="/overlay/likes.js?v=both3"></script>
   </body>
 </html>

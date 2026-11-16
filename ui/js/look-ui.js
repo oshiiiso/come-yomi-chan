@@ -471,6 +471,34 @@ function activeLookSection() {
   return 'comment';
 }
 
+function ensureRankingHorizontalPreviewWidth() {
+  if (typeof preferredSettingsPreviewPxForRanking !== 'function') {
+    return;
+  }
+  if (typeof applyPreviewPane !== 'function') {
+    return;
+  }
+  const mode = $('overlay-ranking-mode')?.value;
+  const panelWidth = Number($('likes-look-panel-width')?.value);
+  const needed = preferredSettingsPreviewPxForRanking(mode, panelWidth);
+  if (needed == null) {
+    return;
+  }
+  if (typeof previewPanePx === 'number' && previewPanePx >= needed) {
+    return;
+  }
+  const before = typeof previewPanePx === 'number' ? previewPanePx : 0;
+  applyPreviewPane(needed);
+  // 見た目確認のための自動拡張だけなので、未保存扱いにしない
+  if (
+    typeof previewPanePx === 'number' &&
+    previewPanePx !== before &&
+    typeof patchSnapshotPreviewPx === 'function'
+  ) {
+    patchSnapshotPreviewPx(previewPanePx);
+  }
+}
+
 async function pushLookPreview() {
   if (typeof window.liveTts?.pushOverlayLook === 'function' && typeof collectConfig === 'function') {
     try {
@@ -480,6 +508,9 @@ async function pushLookPreview() {
     }
   }
   const section = activeLookSection();
+  if (section === 'ranking') {
+    ensureRankingHorizontalPreviewWidth();
+  }
   const frame = $('overlay-preview');
   if (!frame?.contentWindow) {
     return;
@@ -498,7 +529,14 @@ async function pushLookPreview() {
         nameColors: nameSettings.overlayNameColors,
         backdrop: $('look-backdrop')?.value || 'checker',
         max: Number($('overlay-like-ranking-max')?.value),
-        mode: $('overlay-ranking-mode')?.value === 'diamonds' ? 'diamonds' : 'likes',
+        mode: (() => {
+          const mode = $('overlay-ranking-mode')?.value;
+          return mode === 'diamonds' ||
+            mode === 'both-vertical' ||
+            mode === 'both-horizontal'
+            ? mode
+            : 'likes';
+        })(),
       },
       '*',
     );

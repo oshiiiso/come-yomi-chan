@@ -277,32 +277,32 @@ export class OverlayServer {
   }
 
   broadcastRanking(payload: OverlayRankingPayload): void {
-    const entries = Array.isArray(payload.entries)
-      ? payload.entries.map((entry) => {
-          const raw = entry as RankEntry & { likeCount?: unknown };
-          const legacyCount =
-            typeof raw.likeCount === 'number' && Number.isFinite(raw.likeCount)
-              ? Math.max(0, Math.trunc(raw.likeCount))
-              : 0;
-          const count =
-            typeof raw.count === 'number' && Number.isFinite(raw.count)
-              ? Math.max(0, Math.trunc(raw.count))
-              : legacyCount;
-          const next: RankEntry = {
-            uniqueId: typeof raw.uniqueId === 'string' ? raw.uniqueId : '',
-            nickname: typeof raw.nickname === 'string' ? raw.nickname : '',
-            count,
-            avatarUrl: typeof raw.avatarUrl === 'string' ? raw.avatarUrl : '',
-          };
-          if (typeof raw.likes === 'number' && Number.isFinite(raw.likes)) {
-            next.likes = Math.max(0, Math.trunc(raw.likes));
-          }
-          if (typeof raw.diamonds === 'number' && Number.isFinite(raw.diamonds)) {
-            next.diamonds = Math.max(0, Math.trunc(raw.diamonds));
-          }
-          return next;
-        })
-      : [];
+    const mapEntry = (entry: RankEntry): RankEntry => {
+      const raw = entry as RankEntry & { likeCount?: unknown };
+      const legacyCount =
+        typeof raw.likeCount === 'number' && Number.isFinite(raw.likeCount)
+          ? Math.max(0, Math.trunc(raw.likeCount))
+          : 0;
+      const count =
+        typeof raw.count === 'number' && Number.isFinite(raw.count)
+          ? Math.max(0, Math.trunc(raw.count))
+          : legacyCount;
+      const next: RankEntry = {
+        uniqueId: typeof raw.uniqueId === 'string' ? raw.uniqueId : '',
+        nickname: typeof raw.nickname === 'string' ? raw.nickname : '',
+        count,
+        avatarUrl: typeof raw.avatarUrl === 'string' ? raw.avatarUrl : '',
+      };
+      if (typeof raw.likes === 'number' && Number.isFinite(raw.likes)) {
+        next.likes = Math.max(0, Math.trunc(raw.likes));
+      }
+      if (typeof raw.diamonds === 'number' && Number.isFinite(raw.diamonds)) {
+        next.diamonds = Math.max(0, Math.trunc(raw.diamonds));
+      }
+      return next;
+    };
+    const entries = Array.isArray(payload.entries) ? payload.entries.map(mapEntry) : [];
+    const mode = normalizeOverlayRankingMode(payload.mode);
     const nextRanking: OverlayRankingPayload = {
       entries,
       max:
@@ -310,8 +310,14 @@ export class OverlayServer {
           ? Math.trunc(payload.max)
           : DEFAULT_OVERLAY_LIKE_RANKING_MAX,
       enabled: payload.enabled !== false,
-      mode: normalizeOverlayRankingMode(payload.mode),
+      mode,
     };
+    if (
+      (mode === 'both-vertical' || mode === 'both-horizontal') &&
+      Array.isArray(payload.diamondsEntries)
+    ) {
+      nextRanking.diamondsEntries = payload.diamondsEntries.map(mapEntry);
+    }
     if (payload.likeSyncMode === 'live' || payload.likeSyncMode === 'poll') {
       nextRanking.likeSyncMode = payload.likeSyncMode;
     }

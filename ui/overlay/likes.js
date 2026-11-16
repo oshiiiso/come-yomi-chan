@@ -1,6 +1,8 @@
 (() => {
-  const listEl = document.getElementById('likes-list');
   const rootEl = document.getElementById('likes-root');
+  const boardsEl = document.getElementById('likes-boards');
+  const boardLikesEl = document.getElementById('likes-board-likes');
+  const boardDiamondsEl = document.getElementById('likes-board-diamonds');
   const isPreview = new URLSearchParams(location.search).has('preview');
   const isEmbed = new URLSearchParams(location.search).get('embed') === '1';
   if (isEmbed) {
@@ -17,6 +19,26 @@
   let pollTimer = 0;
   let pollAppliedAt = 0;
   let lastRankingPayload = null;
+
+  const likesBoardState = {
+    listEl: document.getElementById('likes-list'),
+    rowByKey: new Map(),
+    countTweenByKey: new Map(),
+    motionGen: 0,
+    entries: [],
+  };
+  const diamondsBoardState = {
+    listEl: document.getElementById('likes-list-diamonds'),
+    rowByKey: new Map(),
+    countTweenByKey: new Map(),
+    motionGen: 0,
+    entries: [],
+  };
+  let listEl = likesBoardState.listEl;
+  let rowByKey = likesBoardState.rowByKey;
+  let countTweenByKey = likesBoardState.countTweenByKey;
+  let motionGen = likesBoardState.motionGen;
+  let entries = likesBoardState.entries;
   const DEFAULT_NAME_COLORS = window.OverlayNameColors?.DEFAULT_NAME_COLORS || [
     '#5eead4',
     '#93c5fd',
@@ -48,15 +70,71 @@
   let likesLook = { ...DEFAULT_LIKES_LOOK };
   let rankingMotion = DEFAULT_RANKING_MOTION;
   let rankingMotionMs = DEFAULT_RANKING_MOTION_MS;
-  /** @type {Array<{ uniqueId: string, nickname: string, count: number, avatarUrl: string }>} */
-  let entries = [];
-  /** @type {Map<string, HTMLLIElement>} */
-  const rowByKey = new Map();
-  /** @type {Map<string, number>} */
-  const countTweenByKey = new Map();
-  let motionGen = 0;
   let socket = null;
   let reconnectTimer = 0;
+
+  function normalizeRankingMode(value) {
+    if (
+      value === 'diamonds' ||
+      value === 'both-vertical' ||
+      value === 'both-horizontal'
+    ) {
+      return value;
+    }
+    return 'likes';
+  }
+
+  function isBothMode(mode) {
+    return mode === 'both-vertical' || mode === 'both-horizontal';
+  }
+
+  function syncBoardShell(mode, visible = true) {
+    const both = isBothMode(mode);
+    if (boardsEl instanceof HTMLElement) {
+      boardsEl.dataset.layout =
+        mode === 'both-horizontal' ? 'horizontal' : mode === 'both-vertical' ? 'vertical' : 'single';
+    }
+    if (boardLikesEl instanceof HTMLElement) {
+      boardLikesEl.hidden = !visible || mode === 'diamonds';
+      boardLikesEl.dataset.showTitle = both ? '1' : '0';
+    }
+    if (boardDiamondsEl instanceof HTMLElement) {
+      boardDiamondsEl.hidden = !visible || mode === 'likes';
+      boardDiamondsEl.dataset.showTitle = both ? '1' : '0';
+    }
+  }
+
+  function currentBoard() {
+    return listEl === diamondsBoardState.listEl ? diamondsBoardState : likesBoardState;
+  }
+
+  function saveActiveBoard(board) {
+    board.motionGen = motionGen;
+    board.entries = entries;
+  }
+
+  function loadBoard(board) {
+    listEl = board.listEl;
+    rowByKey = board.rowByKey;
+    countTweenByKey = board.countTweenByKey;
+    motionGen = board.motionGen;
+    entries = board.entries;
+  }
+
+  function withBoard(board, unitMode, fn) {
+    const previous = currentBoard();
+    saveActiveBoard(previous);
+    loadBoard(board);
+    const previousMode = rankingMode;
+    rankingMode = unitMode;
+    try {
+      fn();
+    } finally {
+      saveActiveBoard(board);
+      loadBoard(previous);
+      rankingMode = previousMode;
+    }
+  }
 
   function prefersReducedMotion() {
     try {
@@ -221,9 +299,8 @@
         changed = true;
       }
     }
-    if (changed && listEl instanceof HTMLOListElement) {
-      listEl.style.setProperty('--ranking-motion-ms', `${rankingMotionMs}ms`);
-      listEl.dataset.rankingMotion = rankingMotion;
+    if (changed) {
+      paintLook();
     }
     return changed;
   }
@@ -281,27 +358,84 @@
     return !same;
   }
 
-  function paintLook() {
-    if (!(listEl instanceof HTMLOListElement)) {
+  function paintListLook(target) {
+    if (!(target instanceof HTMLOListElement)) {
       return;
     }
     const theme = ['standard', 'luxury', 'compact', 'neon', 'minimal'].includes(likesLook.theme)
       ? likesLook.theme
       : 'standard';
-    listEl.className = `likes-list likes-list--${theme}`;
-    listEl.classList.toggle('likes-list--hide-avatar', !likesLook.showAvatar);
-    listEl.classList.toggle('likes-list--hide-unit', !likesLook.showUnit);
-    listEl.style.setProperty('--likes-font', likesLook.fontCss || DEFAULT_LIKES_LOOK.fontCss);
-    listEl.style.setProperty('--likes-font-size', `${likesLook.fontSize}px`);
-    listEl.style.setProperty('--likes-bg-alpha', `${likesLook.bgOpacity}%`);
-    listEl.style.setProperty('--likes-avatar-size', `${likesLook.avatarSize}px`);
-    listEl.style.setProperty('--likes-item-radius', `${likesLook.itemRadius}px`);
-    listEl.style.setProperty('--likes-row-gap', `${likesLook.rowGap}px`);
-    listEl.style.setProperty('--likes-panel-width', `${likesLook.panelWidth}px`);
-    listEl.style.setProperty('--likes-neon-hue', String(likesLook.neonHue));
-    listEl.style.setProperty('--ranking-motion-ms', `${rankingMotionMs}ms`);
-    listEl.dataset.rankingMotion = rankingMotion;
+    target.className = `likes-list likes-list--${theme}`;
+    target.classList.toggle('likes-list--hide-avatar', !likesLook.showAvatar);
+    target.classList.toggle('likes-list--hide-unit', !likesLook.showUnit);
+    target.style.setProperty('--likes-font', likesLook.fontCss || DEFAULT_LIKES_LOOK.fontCss);
+    target.style.setProperty('--likes-font-size', `${likesLook.fontSize}px`);
+    target.style.setProperty('--likes-bg-alpha', `${likesLook.bgOpacity}%`);
+    target.style.setProperty('--likes-avatar-size', `${likesLook.avatarSize}px`);
+    target.style.setProperty('--likes-item-radius', `${likesLook.itemRadius}px`);
+    target.style.setProperty('--likes-row-gap', `${likesLook.rowGap}px`);
+    target.style.setProperty('--likes-panel-width', `${likesLook.panelWidth}px`);
+    target.style.setProperty('--likes-neon-hue', String(likesLook.neonHue));
+    target.style.setProperty('--ranking-motion-ms', `${rankingMotionMs}ms`);
+    target.dataset.rankingMotion = rankingMotion;
+  }
+
+  function paintBoardTitle(boardEl, unitMode) {
+    if (!(boardEl instanceof HTMLElement)) {
+      return;
+    }
+    const title = boardEl.querySelector('.likes-board-title');
+    if (!(title instanceof HTMLElement)) {
+      return;
+    }
+    title.style.setProperty('--likes-font', likesLook.fontCss || DEFAULT_LIKES_LOOK.fontCss);
+    title.style.setProperty('--likes-font-size', `${likesLook.fontSize}px`);
+    title.style.setProperty('--likes-bg-alpha', `${likesLook.bgOpacity}%`);
+    title.style.setProperty('--likes-item-radius', `${likesLook.itemRadius}px`);
+    title.style.setProperty('--likes-neon-hue', String(likesLook.neonHue));
+    const unitHost = title.querySelector('.likes-board-title__unit');
+    if (!(unitHost instanceof HTMLElement)) {
+      return;
+    }
+    let unit = unitHost.querySelector('.likes-unit');
+    if (!(unit instanceof HTMLElement)) {
+      unit = document.createElement('span');
+      unitHost.replaceChildren(unit);
+    }
+    paintRankingUnit(unit, unitMode);
+  }
+
+  function paintBoardShell(boardEl, unitMode) {
+    if (!(boardEl instanceof HTMLElement)) {
+      return;
+    }
+    const theme = ['standard', 'luxury', 'compact', 'neon', 'minimal'].includes(likesLook.theme)
+      ? likesLook.theme
+      : 'standard';
+    boardEl.classList.add('likes-board');
+    for (const name of ['standard', 'luxury', 'compact', 'neon', 'minimal']) {
+      boardEl.classList.toggle(`likes-board--${name}`, name === theme);
+    }
+    paintBoardTitle(boardEl, unitMode);
+  }
+
+  function paintLook() {
+    paintListLook(likesBoardState.listEl);
+    paintListLook(diamondsBoardState.listEl);
+    paintBoardShell(boardLikesEl, 'likes');
+    paintBoardShell(boardDiamondsEl, 'diamonds');
+    if (boardsEl instanceof HTMLElement) {
+      boardsEl.style.setProperty('--likes-font-size', `${likesLook.fontSize}px`);
+      boardsEl.style.setProperty('--likes-panel-width', `${likesLook.panelWidth}px`);
+      boardsEl.style.setProperty('--likes-font', likesLook.fontCss || DEFAULT_LIKES_LOOK.fontCss);
+      boardsEl.style.setProperty('--likes-bg-alpha', `${likesLook.bgOpacity}%`);
+      boardsEl.style.setProperty('--likes-item-radius', `${likesLook.itemRadius}px`);
+      boardsEl.style.setProperty('--likes-neon-hue', String(likesLook.neonHue));
+    }
     if (rootEl instanceof HTMLElement) {
+      const theme = ['standard', 'luxury', 'compact', 'neon', 'minimal'].includes(likesLook.theme)
+        ? likesLook.theme
+        : 'standard';
       rootEl.dataset.theme = theme;
     }
   }
@@ -363,11 +497,13 @@
   }
 
   function finishInFlightMotion() {
-    motionGen += 1;
+    const board = currentBoard();
+    board.motionGen += 1;
+    motionGen = board.motionGen;
     cancelCountTweens();
     // 退場中の行は rowByKey 外。世代が進んだら必ず落とす
     removeLeavingRows();
-    for (const row of rowByKey.values()) {
+    for (const row of board.rowByKey.values()) {
       clearRowMotionStyles(row);
     }
   }
@@ -568,15 +704,17 @@
     if (!(el instanceof HTMLElement) || !key) {
       return;
     }
-    const prev = countTweenByKey.get(key);
+    const board = currentBoard();
+    const tweens = board.countTweenByKey;
+    const prev = tweens.get(key);
     if (prev) {
       window.cancelAnimationFrame(prev);
     }
     const start = performance.now();
     const duration = Math.max(120, rankingMotionMs);
-    const gen = motionGen;
+    const gen = board.motionGen;
     const step = (now) => {
-      if (gen !== motionGen) {
+      if (gen !== board.motionGen) {
         return;
       }
       const t = Math.min(1, (now - start) / duration);
@@ -584,13 +722,13 @@
       const value = Math.round(from + (to - from) * eased);
       el.textContent = formatLikeCount(value);
       if (t < 1) {
-        countTweenByKey.set(key, window.requestAnimationFrame(step));
+        tweens.set(key, window.requestAnimationFrame(step));
       } else {
-        countTweenByKey.delete(key);
+        tweens.delete(key);
         el.textContent = formatLikeCount(to);
       }
     };
-    countTweenByKey.set(key, window.requestAnimationFrame(step));
+    tweens.set(key, window.requestAnimationFrame(step));
   }
 
   function captureTops() {
@@ -606,26 +744,30 @@
     if (!(listEl instanceof HTMLOListElement)) {
       return;
     }
+    // ボード切替後も、この表の motionGen / Map をタイムアウトが参照する
+    const board = currentBoard();
+    const boardListEl = board.listEl;
+    const boardRows = board.rowByKey;
     paintLook();
     const animate = options?.animate !== false && !prefersReducedMotion();
     finishInFlightMotion();
-    const gen = motionGen;
+    const gen = board.motionGen;
 
     if (!enabled || nextEntries.length === 0) {
-      for (const row of [...rowByKey.values()]) {
+      for (const row of [...boardRows.values()]) {
         row.remove();
       }
-      rowByKey.clear();
-      listEl.hidden = true;
+      boardRows.clear();
+      boardListEl.hidden = true;
       return;
     }
-    listEl.hidden = false;
+    boardListEl.hidden = false;
 
     const firstTops = animate ? captureTops() : new Map();
     const nextKeys = new Set();
     const leaving = [];
 
-    for (const [key, row] of rowByKey) {
+    for (const [key, row] of boardRows) {
       const still = nextEntries.some((entry) => entryKey(entry) === key);
       if (!still) {
         leaving.push({ key, row });
@@ -641,7 +783,7 @@
       width: row.offsetWidth,
     }));
     for (const { key, row, top, left, width } of leavePins) {
-      rowByKey.delete(key);
+      boardRows.delete(key);
       if (!animate) {
         row.remove();
         continue;
@@ -672,10 +814,10 @@
         return;
       }
       nextKeys.add(key);
-      let row = rowByKey.get(key);
+      let row = boardRows.get(key);
       if (!row) {
         row = createRow(entry, index);
-        rowByKey.set(key, row);
+        boardRows.set(key, row);
         entering.push(row);
       } else {
         const prevRank = Number(row.dataset.rank);
@@ -692,7 +834,7 @@
       }
       fragment.append(row);
     });
-    listEl.append(fragment);
+    boardListEl.append(fragment);
 
     if (!animate) {
       for (const row of entering) {
@@ -705,7 +847,7 @@
       for (const row of entering) {
         row.classList.add('likes-row--enter', 'likes-row--soft');
         window.setTimeout(() => {
-          if (gen === motionGen) {
+          if (gen === board.motionGen) {
             row.classList.remove('likes-row--enter', 'likes-row--soft');
           }
         }, rankingMotionMs + 40);
@@ -713,7 +855,7 @@
       for (const row of softChanged) {
         row.classList.add('likes-row--soft');
         window.setTimeout(() => {
-          if (gen === motionGen) {
+          if (gen === board.motionGen) {
             row.classList.remove('likes-row--soft');
           }
         }, rankingMotionMs + 40);
@@ -723,7 +865,7 @@
 
     // slide / emphasis: FLIP
     const lastTops = captureTops();
-    for (const [key, row] of rowByKey) {
+    for (const [key, row] of boardRows) {
       if (!nextKeys.has(key)) {
         continue;
       }
@@ -733,7 +875,7 @@
         if (entering.includes(row)) {
           row.classList.add('likes-row--enter');
           window.setTimeout(() => {
-            if (gen === motionGen) {
+            if (gen === board.motionGen) {
               row.classList.remove('likes-row--enter');
             }
           }, rankingMotionMs + 40);
@@ -751,7 +893,7 @@
       row.style.transition = '';
       row.style.transform = '';
       const clearFlip = () => {
-        if (gen === motionGen) {
+        if (gen === board.motionGen) {
           row.classList.remove('likes-row--flip');
         }
       };
@@ -761,7 +903,7 @@
     for (const row of entering) {
       row.classList.add('likes-row--enter');
       window.setTimeout(() => {
-        if (gen === motionGen) {
+        if (gen === board.motionGen) {
           row.classList.remove('likes-row--enter');
         }
       }, rankingMotionMs + 40);
@@ -769,7 +911,20 @@
   }
 
   function renderImmediate() {
-    reconcileRows(entries, { animate: false });
+    syncBoardShell(rankingMode);
+    if (isBothMode(rankingMode)) {
+      withBoard(likesBoardState, 'likes', () => {
+        reconcileRows(entries, { animate: false });
+      });
+      withBoard(diamondsBoardState, 'diamonds', () => {
+        reconcileRows(diamondsBoardState.entries, { animate: false });
+      });
+      return;
+    }
+    const board = rankingMode === 'diamonds' ? diamondsBoardState : likesBoardState;
+    withBoard(board, rankingMode === 'diamonds' ? 'diamonds' : 'likes', () => {
+      reconcileRows(entries, { animate: false });
+    });
   }
 
   function clearRankingPollWait() {
@@ -790,19 +945,24 @@
     if (isPreview) {
       return false;
     }
+    // 両方モードはダイヤ即時のためクライアント側で待たない（サーバーがいいねを間引く）
     if (isEmbed) {
-      return embedRankingMode !== 'diamonds' && embedLikeSyncMode === 'poll';
+      if (isBothMode(embedRankingMode) || embedRankingMode === 'diamonds') {
+        return false;
+      }
+      return embedLikeSyncMode === 'poll';
     }
-    return rankingMode !== 'diamonds' && streamLikeSyncMode === 'poll';
+    if (isBothMode(rankingMode) || rankingMode === 'diamonds') {
+      return false;
+    }
+    return streamLikeSyncMode === 'poll';
   }
 
   function noteRankingSchedule(payload) {
     if (isEmbed || !payload) {
       return;
     }
-    if (payload.mode === 'diamonds' || payload.mode === 'likes') {
-      rankingMode = payload.mode;
-    }
+    rankingMode = normalizeRankingMode(payload.mode);
     if (payload.likeSyncMode === 'poll' || payload.likeSyncMode === 'live') {
       streamLikeSyncMode = payload.likeSyncMode;
     }
@@ -841,20 +1001,9 @@
     }
   }
 
-  function applyRanking(payload) {
-    if (!payload || typeof payload !== 'object') {
-      return;
-    }
-    lastRankingPayload = payload;
-    const useEmbed = isEmbed && (embedRankingMode === 'likes' || embedRankingMode === 'diamonds');
-    enabled = useEmbed ? embedRankingEnabled : payload.enabled !== false;
-    rankingMode = useEmbed
-      ? embedRankingMode
-      : payload.mode === 'diamonds'
-        ? 'diamonds'
-        : 'likes';
-    const raw = Array.isArray(payload.entries) ? payload.entries : [];
-    entries = raw
+  function mapRankingEntries(raw, metric, useEmbed, sort) {
+    const list = Array.isArray(raw) ? raw : [];
+    const mapped = list
       .map((item) => {
         const fromCount =
           typeof item?.count === 'number' && Number.isFinite(item.count)
@@ -872,9 +1021,20 @@
           typeof item?.diamonds === 'number' && Number.isFinite(item.diamonds)
             ? Math.max(0, Math.trunc(item.diamonds))
             : null;
-        const count = useEmbed
-          ? (rankingMode === 'diamonds' ? diamonds : likes) ?? fromCount ?? fromLegacy
-          : fromCount ?? fromLegacy;
+        let count;
+        if (useEmbed) {
+          count =
+            (metric === 'diamonds' ? diamonds : likes) ?? fromCount ?? fromLegacy;
+        } else if (fromCount != null) {
+          // 配信は count が正。likes/diamonds=0 で上書きしない
+          count = fromCount;
+        } else if (metric === 'diamonds' && diamonds != null) {
+          count = diamonds;
+        } else if (metric === 'likes' && likes != null) {
+          count = likes;
+        } else {
+          count = fromLegacy;
+        }
         return {
           uniqueId: typeof item?.uniqueId === 'string' ? item.uniqueId : '',
           nickname: typeof item?.nickname === 'string' ? item.nickname : '',
@@ -883,18 +1043,88 @@
         };
       })
       .filter((item) => item.count > 0 && (item.uniqueId || item.nickname));
-    if (useEmbed) {
-      entries.sort(
+    if (sort) {
+      mapped.sort(
         (left, right) => right.count - left.count || left.uniqueId.localeCompare(right.uniqueId),
       );
     }
+    return mapped;
+  }
+
+  function applyRanking(payload) {
+    if (!payload || typeof payload !== 'object') {
+      return;
+    }
+    lastRankingPayload = payload;
+    const useEmbed =
+      isEmbed &&
+      (embedRankingMode === 'likes' ||
+        embedRankingMode === 'diamonds' ||
+        isBothMode(embedRankingMode));
+    enabled = useEmbed ? embedRankingEnabled : payload.enabled !== false;
+    rankingMode = useEmbed
+      ? normalizeRankingMode(embedRankingMode)
+      : normalizeRankingMode(payload.mode);
     const capSource = useEmbed && embedRankingMax > 0 ? embedRankingMax : payload.max;
     const cap =
       typeof capSource === 'number' && Number.isFinite(capSource)
         ? Math.min(10, Math.max(1, Math.trunc(capSource)))
-        : entries.length;
-    entries = entries.slice(0, cap);
-    reconcileRows(entries, { animate: true });
+        : 10;
+    const both = isBothMode(rankingMode);
+    if (!enabled) {
+      withBoard(likesBoardState, 'likes', () => {
+        entries = [];
+        reconcileRows(entries, { animate: true });
+      });
+      withBoard(diamondsBoardState, 'diamonds', () => {
+        entries = [];
+        reconcileRows(entries, { animate: true });
+      });
+      // オフのときは見出しだけ残さない
+      syncBoardShell(rankingMode, false);
+      return;
+    }
+    syncBoardShell(rankingMode, true);
+    if (both) {
+      const likesEntries = mapRankingEntries(payload.entries, 'likes', useEmbed, useEmbed).slice(
+        0,
+        cap,
+      );
+      // 欠けるときはいいね表を流用せず空にする（誤ったダイヤ順位を出さない）
+      const diamondRaw = Array.isArray(payload.diamondsEntries) ? payload.diamondsEntries : [];
+      const diamondEntries = mapRankingEntries(
+        diamondRaw,
+        'diamonds',
+        useEmbed,
+        true,
+      ).slice(0, cap);
+      withBoard(likesBoardState, 'likes', () => {
+        entries = likesEntries;
+        reconcileRows(entries, { animate: true });
+      });
+      withBoard(diamondsBoardState, 'diamonds', () => {
+        entries = diamondEntries;
+        reconcileRows(entries, { animate: true });
+      });
+      return;
+    }
+    const metric = rankingMode === 'diamonds' ? 'diamonds' : 'likes';
+    const board = metric === 'diamonds' ? diamondsBoardState : likesBoardState;
+    const other = metric === 'diamonds' ? likesBoardState : diamondsBoardState;
+    const nextEntries = mapRankingEntries(
+      payload.entries,
+      metric,
+      useEmbed,
+      useEmbed || metric === 'diamonds',
+    ).slice(0, cap);
+    withBoard(other, other === diamondsBoardState ? 'diamonds' : 'likes', () => {
+      entries = [];
+      reconcileRows(entries, { animate: false });
+    });
+    withBoard(board, metric, () => {
+      entries = nextEntries;
+      reconcileRows(entries, { animate: true });
+    });
   }
 
   function handleMessage(raw) {
@@ -919,13 +1149,7 @@
       // 見た目・動き設定だけ。順位データは動かさない
       if (lookChanged) {
         paintLook();
-        for (const [index, entry] of entries.entries()) {
-          const key = entryKey(entry);
-          const row = rowByKey.get(key);
-          if (row) {
-            updateRowContent(row, entry, index, { animate: false, emphasize: false });
-          }
-        }
+        repaintRankingRows();
       } else {
         paintLook();
       }
@@ -961,32 +1185,65 @@
     return Math.max(720, rankingMotionMs + 280);
   }
 
-  function buildPreviewRanking() {
-    const max = Math.min(previewRankingRows.length, Math.max(1, previewMax));
+  function buildPreviewMetricEntries(metric, max, phase) {
     const base = previewRankingRows.slice(0, max);
-    const countOf = (row) => (previewMode === 'diamonds' ? row.diamonds : row.likes);
-    const phase = previewPhase % Math.max(1, base.length);
-    previewPhase += 1;
+    const countOf = (row) => (metric === 'diamonds' ? row.diamonds : row.likes);
+    const safePhase = phase % Math.max(1, base.length);
     const counts = base.map(countOf);
-    const rotated = counts.slice(phase).concat(counts.slice(0, phase));
-    const entries = base
+    const rotated = counts.slice(safePhase).concat(counts.slice(0, safePhase));
+    return base
       .map((row, index) => ({
         uniqueId: `ranking_sample_${row.id}`,
         nickname: row.nickname,
         count: rotated[index] ?? 0,
+        likes: row.likes,
+        diamonds: row.diamonds,
         avatarUrl: '/overlay/preview-avatar.svg',
       }))
       .sort((left, right) => right.count - left.count || left.uniqueId.localeCompare(right.uniqueId));
-    return { enabled: true, max, mode: previewMode, entries };
+  }
+
+  function buildPreviewRanking() {
+    const max = Math.min(previewRankingRows.length, Math.max(1, previewMax));
+    const phase = previewPhase;
+    previewPhase += 1;
+    if (isBothMode(previewMode)) {
+      return {
+        enabled: true,
+        max,
+        mode: previewMode,
+        entries: buildPreviewMetricEntries('likes', max, phase),
+        diamondsEntries: buildPreviewMetricEntries('diamonds', max, phase + 1),
+      };
+    }
+    const metric = previewMode === 'diamonds' ? 'diamonds' : 'likes';
+    return {
+      enabled: true,
+      max,
+      mode: previewMode,
+      entries: buildPreviewMetricEntries(metric, max, phase),
+    };
+  }
+
+  function repaintBoardRows(board, unitMode) {
+    withBoard(board, unitMode, () => {
+      for (const [index, entry] of entries.entries()) {
+        const row = rowByKey.get(entryKey(entry));
+        if (row) {
+          updateRowContent(row, entry, index, { animate: false, emphasize: false });
+        }
+      }
+    });
   }
 
   function repaintRankingRows() {
-    for (const [index, entry] of entries.entries()) {
-      const row = rowByKey.get(entryKey(entry));
-      if (row) {
-        updateRowContent(row, entry, index, { animate: false, emphasize: false });
-      }
+    if (isBothMode(rankingMode) || isBothMode(previewMode)) {
+      repaintBoardRows(likesBoardState, 'likes');
+      repaintBoardRows(diamondsBoardState, 'diamonds');
+      return;
     }
+    const board = rankingMode === 'diamonds' ? diamondsBoardState : likesBoardState;
+    repaintBoardRows(board, rankingMode === 'diamonds' ? 'diamonds' : 'likes');
   }
 
   function startPreviewRanking(immediate) {
@@ -1024,7 +1281,7 @@
     applyRankingMotionSettings(message);
     paintLook();
     const nextMax = Number(message.max);
-    const nextMode = message.mode === 'diamonds' ? 'diamonds' : 'likes';
+    const nextMode = normalizeRankingMode(message.mode);
     const maxChanged = Number.isFinite(nextMax) && Math.trunc(nextMax) !== previewMax;
     const modeChanged = nextMode !== previewMode;
     if (Number.isFinite(nextMax)) {
@@ -1053,7 +1310,7 @@
         }
         applyRankingMotionSettings(message);
         applyNameColorSettings(message);
-        embedRankingMode = message.mode === 'diamonds' ? 'diamonds' : 'likes';
+        embedRankingMode = normalizeRankingMode(message.mode);
         const nextMax = Number(message.max);
         embedRankingMax = Number.isFinite(nextMax) ? Math.min(10, Math.max(1, Math.trunc(nextMax))) : 5;
         embedRankingEnabled = message.enabled !== false;

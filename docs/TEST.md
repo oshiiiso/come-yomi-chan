@@ -49,7 +49,7 @@ scripts/verify-pin-leave.js  # Electron で固定枠の逆再生退場
 |---|---|
 | `live-disconnect.test.ts` | 配信終了は切断、一時切断は待機。読み上げ待ちを捨てる設定変更の判定 |
 | `event-pipeline.test.ts` | 表示する／読むの判定。ギフト扱い、最低ダイヤ、サウンドモード、種別 OFF、テスト送信でもモード／種別を守る、メンション、URL、連投、ミュート、配信者、テスト送信 |
-| `gift-notify.test.ts` | ギフト通知モード、種別 OFF、サウンドの鳴らし先、ダイヤ帯の正規化・重複・一致、個別音／帯音の解決 |
+| `gift-notify.test.ts` | ギフト通知モード、種別 OFF、サウンドの鳴らし先、ダイヤ帯の正規化・最低1本・一致、個別→帯→共通の再生解決 |
 | `nickname-map.test.ts` | 呼び方辞書の正規化・解決・追加／削除 |
 | `config-profiles.test.ts` | プロファイルから ID・ポート除外、適用、書き出し／読み込み、件数上限 |
 | `sound-ref.test.ts` | 効果音参照の正規化と危険なファイル名の拒否 |

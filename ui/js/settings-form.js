@@ -273,6 +273,8 @@ function applyCopy(config) {
     ['overlay-ranking-mode-hint', 'overlayRankingModeHint'],
     ['overlay-ranking-mode-likes-label', 'overlayRankingModeLikes'],
     ['overlay-ranking-mode-diamonds-label', 'overlayRankingModeDiamonds'],
+    ['overlay-ranking-mode-both-vertical-label', 'overlayRankingModeBothVertical'],
+    ['overlay-ranking-mode-both-horizontal-label', 'overlayRankingModeBothHorizontal'],
     ['overlay-ranking-like-sync-label', 'overlayRankingLikeSyncLabel'],
     ['overlay-ranking-like-sync-hint', 'overlayRankingLikeSyncHint'],
     ['overlay-ranking-like-sync-live-label', 'overlayRankingLikeSyncLive'],
@@ -413,8 +415,13 @@ function fillConfig(config) {
     $('overlay-like-ranking-max').value = String(config.overlayLikeRankingMax ?? 5);
   }
   if ($('overlay-ranking-mode')) {
+    const mode = config.overlayRankingMode;
     $('overlay-ranking-mode').value =
-      config.overlayRankingMode === 'diamonds' ? 'diamonds' : 'likes';
+      mode === 'diamonds' ||
+      mode === 'both-vertical' ||
+      mode === 'both-horizontal'
+        ? mode
+        : 'likes';
   }
   if ($('overlay-ranking-like-sync')) {
     $('overlay-ranking-like-sync').value =
@@ -684,7 +691,14 @@ function collectConfig() {
     likeMilestone: Number($('like-milestone').value),
     overlayLikeRankingEnabled: Boolean($('overlay-like-ranking-enabled')?.checked),
     overlayLikeRankingMax: Number($('overlay-like-ranking-max')?.value),
-    overlayRankingMode: $('overlay-ranking-mode')?.value === 'diamonds' ? 'diamonds' : 'likes',
+    overlayRankingMode: (() => {
+      const mode = $('overlay-ranking-mode')?.value;
+      return mode === 'diamonds' ||
+        mode === 'both-vertical' ||
+        mode === 'both-horizontal'
+        ? mode
+        : 'likes';
+    })(),
     overlayRankingLikeSyncMode:
       $('overlay-ranking-like-sync')?.value === 'poll' ? 'poll' : 'live',
     overlayRankingLikePollSec: Number($('overlay-ranking-like-poll-sec')?.value),
@@ -790,11 +804,16 @@ function validateForm() {
     return uiCopy.invalidOverlayLikeRankingMax;
   }
 
+  const rankingModeRaw = $('overlay-ranking-mode')?.value;
   const rankingMode =
-    $('overlay-ranking-mode')?.value === 'diamonds' ? 'diamonds' : 'likes';
+    rankingModeRaw === 'diamonds' ||
+    rankingModeRaw === 'both-vertical' ||
+    rankingModeRaw === 'both-horizontal'
+      ? rankingModeRaw
+      : 'likes';
   const likeSync =
     $('overlay-ranking-like-sync')?.value === 'poll' ? 'poll' : 'live';
-  if (rankingMode === 'likes' && likeSync === 'poll') {
+  if (rankingMode !== 'diamonds' && likeSync === 'poll') {
     const likePollSec = Number($('overlay-ranking-like-poll-sec')?.value);
     if (!Number.isInteger(likePollSec) || likePollSec < 1 || likePollSec > 300) {
       return uiCopy.invalidOverlayRankingLikePollSec;

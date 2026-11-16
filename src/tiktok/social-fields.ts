@@ -46,5 +46,13 @@ export function socialEventType(raw: Record<string, unknown>): 'follow' | 'share
   if (asNumber(raw.followType) > 0) {
     return 'follow';
   }
+  // action 数値だけ来るケース（1=フォロー、3=シェアが多い）
+  const action = asNumber(raw.action);
+  if (action === 1) {
+    return 'follow';
+  }
+  if (action === 3) {
+    return 'share';
+  }
   return null;
 }

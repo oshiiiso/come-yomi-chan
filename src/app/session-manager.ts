@@ -74,16 +74,11 @@ import {
 import { normalizeTemplateAccentColors } from '../shared/template-accent-colors';
 import { resolveDisplayName } from '../shared/nickname-map';
 import {
-  DEFAULT_GIFT_CHIME_VOLUME,
-  findGiftChimeDiamondBand,
   normalizeGiftChimeVolume,
-  resolveGiftChimeVolume,
-  resolveGiftChimeBandSound,
   enableIncomingGiftSpeak,
-  resolveGiftChimeSound,
+  resolveGiftChimePlayback,
   shouldAcceptGiftChime,
   shouldPlayGiftChime,
-  shouldSpeakGiftById,
 } from '../shared/gift-notify';
 import {
   resolveWatcherDisconnect,
@@ -123,6 +118,7 @@ import {
   normalizeOverlayRankingLikeSyncMode,
   normalizeOverlayRankingMode,
   overlayRankingBroadcastPlan,
+  isOverlayRankingBothMode,
   sameRanking,
   type OverlayRankingLikeSyncMode,
   type OverlayRankingMode,
@@ -168,6 +164,7 @@ export class SessionManager extends EventEmitter {
   private streamStartedAtMs: number | null = null;
   private roomStats: ViewerRoomStats | null = null;
   private rankingEntries: RankEntry[] = [];
+  private rankingDiamondsEntries: RankEntry[] = [];
   private rankingEnabled = DEFAULT_OVERLAY_LIKE_RANKING_ENABLED;
   private rankingMax = DEFAULT_OVERLAY_LIKE_RANKING_MAX;
   private rankingMode: OverlayRankingMode = DEFAULT_OVERLAY_RANKING_MODE;
@@ -269,6 +266,7 @@ export class SessionManager extends EventEmitter {
     this.diamondTracker.reset();
     this.userAvatars.reset();
     this.rankingEntries = [];
+    this.rankingDiamondsEntries = [];
     this.publishRankingIfChanged(true);
     this.syncRankingLikePollTimer();
     this.repeatSpeech.clear();
@@ -297,6 +295,7 @@ export class SessionManager extends EventEmitter {
     this.diamondTracker.reset();
     this.userAvatars.reset();
     this.rankingEntries = [];
+    this.rankingDiamondsEntries = [];
     this.publishRankingIfChanged(true);
     this.syncRankingLikePollTimer();
     this.repeatSpeech.clear();
@@ -582,7 +581,7 @@ export class SessionManager extends EventEmitter {
       throw new Error(MSG.tts.synthesizeFailed);
     }
 
-    await this.playSynthesizedSpeech(wavResult.wav);
+    await this.playSynthesizedSpeech(wavResult.wav, { preview: true });
   }
 
   async previewSound(
@@ -1163,6 +1162,12 @@ export class SessionManager extends EventEmitter {
 
   toggleCommentSoundMuted(): boolean {
     this.commentSoundMuted = !this.commentSoundMuted;
+    if (this.commentSoundMuted) {
+      // 読み上げ待ち・再生中とライブ効果音をすぐ止める
+      this.clearSpeechQueue();
+      this.skipSpeech();
+      this.emit('speech-audio-control', { action: 'mute-sfx' });
+    }
     this.touchStatus();
     return this.commentSoundMuted;
   }
@@ -1302,6 +1307,7 @@ export class SessionManager extends EventEmitter {
         this.diamondTracker.reset();
         this.userAvatars.reset();
         this.rankingEntries = [];
+        this.rankingDiamondsEntries = [];
         this.publishRankingIfChanged(true);
         this.syncRankingLikePollTimer();
         this.repeatSpeech.clear();
@@ -1353,45 +1359,45 @@ export class SessionManager extends EventEmitter {
     const mode = normalizeOverlayRankingMode(config.overlayRankingMode);
     const likeSync = normalizeOverlayRankingLikeSyncMode(config.overlayRankingLikeSyncMode);
     const likePollSec = normalizeOverlayRankingLikePollSec(config.overlayRankingLikePollSec);
+    const both = isOverlayRankingBothMode(mode);
     const likeRows = this.likeTracker.top(10);
     const diamondRows = this.diamondTracker.top(10);
-    const merged = new Map<
-      string,
-      { uniqueId: string; nickname: string; avatarUrl: string; likes: number; diamonds: number }
-    >();
-    for (const row of likeRows) {
-      const key = row.uniqueId || row.nickname;
-      merged.set(key, {
-        uniqueId: row.uniqueId,
-        nickname: row.nickname,
-        avatarUrl: row.avatarUrl,
-        likes: row.count,
-        diamonds: 0,
-      });
+    const avatarOf = (url: string) => overlayGiftImagePath(url) || url || '';
+    const toEntry = (
+      row: { uniqueId: string; nickname: string; avatarUrl: string; count: number },
+      metric: 'likes' | 'diamonds',
+    ): RankEntry => ({
+      uniqueId: row.uniqueId,
+      nickname: row.nickname,
+      likes: metric === 'likes' ? row.count : 0,
+      diamonds: metric === 'diamonds' ? row.count : 0,
+      count: row.count,
+      avatarUrl: avatarOf(row.avatarUrl),
+    });
+    let next: RankEntry[] = [];
+    let nextDiamonds: RankEntry[] = [];
+    if (enabled) {
+      if (both) {
+        next = likeRows
+          .filter((row) => row.count > 0)
+          .slice(0, max)
+          .map((row) => toEntry(row, 'likes'));
+        nextDiamonds = diamondRows
+          .filter((row) => row.count > 0)
+          .slice(0, max)
+          .map((row) => toEntry(row, 'diamonds'));
+      } else if (mode === 'diamonds') {
+        next = diamondRows
+          .filter((row) => row.count > 0)
+          .slice(0, 10)
+          .map((row) => toEntry(row, 'diamonds'));
+      } else {
+        next = likeRows
+          .filter((row) => row.count > 0)
+          .slice(0, 10)
+          .map((row) => toEntry(row, 'likes'));
+      }
     }
-    for (const row of diamondRows) {
-      const key = row.uniqueId || row.nickname;
-      const current = merged.get(key);
-      merged.set(key, {
-        uniqueId: row.uniqueId || current?.uniqueId || '',
-        nickname: row.nickname || current?.nickname || '',
-        avatarUrl: row.avatarUrl || current?.avatarUrl || '',
-        likes: current?.likes ?? 0,
-        diamonds: row.count,
-      });
-    }
-    const ranked = [...merged.values()]
-      .map((row) => ({
-        uniqueId: row.uniqueId,
-        nickname: row.nickname,
-        likes: row.likes,
-        diamonds: row.diamonds,
-        count: mode === 'diamonds' ? row.diamonds : row.likes,
-        avatarUrl: overlayGiftImagePath(row.avatarUrl) || row.avatarUrl || '',
-      }))
-      .filter((row) => row.likes > 0 || row.diamonds > 0)
-      .sort((left, right) => right.count - left.count || left.uniqueId.localeCompare(right.uniqueId));
-    const next = enabled ? ranked.slice(0, 10) : [];
     if (
       !force &&
       this.rankingEnabled === enabled &&
@@ -1399,11 +1405,13 @@ export class SessionManager extends EventEmitter {
       this.rankingMode === mode &&
       this.rankingLikeSyncMode === likeSync &&
       this.rankingLikePollSec === likePollSec &&
-      sameRanking(this.rankingEntries, next)
+      sameRanking(this.rankingEntries, next) &&
+      sameRanking(this.rankingDiamondsEntries, nextDiamonds)
     ) {
       return;
     }
     this.rankingEntries = next;
+    this.rankingDiamondsEntries = nextDiamonds;
     this.rankingEnabled = enabled;
     this.rankingMax = max;
     this.rankingMode = mode;
@@ -1415,6 +1423,7 @@ export class SessionManager extends EventEmitter {
     }
     this.overlay.broadcastRanking({
       entries: next,
+      ...(both ? { diamondsEntries: nextDiamonds } : {}),
       max,
       enabled,
       mode,
@@ -1626,7 +1635,7 @@ export class SessionManager extends EventEmitter {
         giftDiamondDelta(current.diamondCount, current.giftCount),
         current.user.avatarUrl || '',
       );
-      // ダイヤモードのときだけ即時配信（いいねモードはポーリング／常時の対象外）
+      // ダイヤ／両方のときだけ即時配信（いいね単独はポーリング／常時の対象外）
       if (overlayRankingBroadcastPlan(config).diamondsImmediate) {
         this.publishRankingIfChanged();
       }
@@ -1741,36 +1750,24 @@ export class SessionManager extends EventEmitter {
     if (
       !options.viewerOnly &&
       !options.silent &&
+      !this.commentSoundMuted &&
       config.giftNotifyMode === 'chime' &&
       current.type === 'gift' &&
       toggle.speak
     ) {
       try {
-        let sound: SoundRef | null = null;
-        let volume = DEFAULT_GIFT_CHIME_VOLUME;
-        if (config.giftChimeMatchMode === 'diamond') {
-          const band = findGiftChimeDiamondBand(
-            current.diamondCount,
-            config.giftChimeDiamondBands,
-          );
-          sound = resolveGiftChimeBandSound(band);
-          if (band) {
-            volume = normalizeGiftChimeVolume(band.volume);
-          }
-        } else if (shouldSpeakGiftById(current.giftId, config.giftSpeakByGiftId)) {
-          sound = resolveGiftChimeSound(
-            current.giftId,
-            config.giftChimeByGiftId,
-            config.giftChimeSound,
-          );
-          volume = resolveGiftChimeVolume({
-            giftId: current.giftId,
-            byGiftIdSound: config.giftChimeByGiftId,
-            byGiftIdVolume: config.giftChimeVolumeByGiftId,
-            commonVolume: config.giftChimeVolume,
-          });
-        }
-        if (sound) {
+        const playback = resolveGiftChimePlayback({
+          giftId: current.giftId,
+          diamondCount: current.diamondCount,
+          speakByGiftId: config.giftSpeakByGiftId,
+          byGiftIdSound: config.giftChimeByGiftId,
+          byGiftIdVolume: config.giftChimeVolumeByGiftId,
+          bands: config.giftChimeDiamondBands,
+          commonSound: config.giftChimeSound,
+          commonVolume: config.giftChimeVolume,
+        });
+        if (playback) {
+          const { sound, volume } = playback;
           const chime = shouldPlayGiftChime({
             playApp: config.giftChimePlayApp,
             playOverlay: config.giftChimePlayOverlay,
@@ -1834,6 +1831,7 @@ export class SessionManager extends EventEmitter {
     if (
       !options.viewerOnly &&
       !options.silent &&
+      !this.commentSoundMuted &&
       isEventSoundType(current.type) &&
       config.eventNotifyMode?.[current.type] === 'sound' &&
       toggle.speak
@@ -1991,7 +1989,7 @@ export class SessionManager extends EventEmitter {
       }
     }
 
-    if (!shouldSpeak) {
+    if (!shouldSpeak || this.commentSoundMuted) {
       return;
     }
 
@@ -2022,6 +2020,9 @@ export class SessionManager extends EventEmitter {
     }
 
     this.noticeAt.delete('tts-fail');
+    if (this.commentSoundMuted) {
+      return;
+    }
     await this.playSynthesizedSpeech(wavResult.wav);
   }
 
@@ -2037,10 +2038,17 @@ export class SessionManager extends EventEmitter {
   }
 
   /** 読み上げ音声をアプリ本体へ送る（配信ソースでは鳴らさない）。 */
-  private async playSynthesizedSpeech(wav: Buffer): Promise<void> {
+  private async playSynthesizedSpeech(
+    wav: Buffer,
+    options?: { preview?: boolean },
+  ): Promise<void> {
     const id = this.overlay.storeAudio(wav);
     const soundUrl = await this.resolveStoredAudioUrl(id);
-    this.emit('sound', { kind: 'tts', soundUrl });
+    this.emit('sound', {
+      kind: 'tts',
+      soundUrl,
+      ...(options?.preview ? { preview: true } : {}),
+    });
   }
 
   private async resolveStoredAudioUrl(id: string): Promise<string> {

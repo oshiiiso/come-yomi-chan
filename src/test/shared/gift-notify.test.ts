@@ -3,7 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import {
+  catalogGiftIds,
   diamondBandsOverlap,
+  defaultGiftChimeDiamondBand,
+  enableAllGiftSpeakIds,
+  enableIncomingGiftSpeak,
+  ensureGiftChimeDiamondBands,
   findGiftChimeDiamondBand,
   DEFAULT_GIFT_CHIME_VOLUME,
   giftChimeVolumeForId,
@@ -20,13 +25,14 @@ import {
   normalizeGiftSpeakById,
   pruneGiftChimeVolumeById,
   resolveGiftChimeBandSound,
+  resolveGiftChimePlayback,
   resolveGiftChimeSound,
   resolveGiftChimeVolume,
   shouldAcceptGiftChime,
   shouldPlayGiftChime,
-  enableIncomingGiftSpeak,
   shouldSpeakGiftById,
   validateGiftChimeDiamondBands,
+  wasGiftChimeDiamondMatchMode,
 } from '../../shared/gift-notify';
 import { DEFAULT_GIFT_SOUND_REF } from '../../shared/sound-ref';
 
@@ -105,10 +111,46 @@ test('コメント通知モードは speak / sound（旧 chime も sound）', ()
   assert.equal(normalizeCommentNotifyMode(null), 'speak');
 });
 
-test('サウンドの分け方は gift / diamond', () => {
+test('旧分け方の読み取りは gift / diamond、保存後は gift 扱い', () => {
   assert.equal(normalizeGiftChimeMatchMode('diamond'), 'diamond');
   assert.equal(normalizeGiftChimeMatchMode('gift'), 'gift');
   assert.equal(normalizeGiftChimeMatchMode(''), 'gift');
+  assert.equal(wasGiftChimeDiamondMatchMode('diamond'), true);
+  assert.equal(wasGiftChimeDiamondMatchMode('gift'), false);
+});
+
+test('空のダイヤ帯は初期帯を1本入れる', () => {
+  assert.deepEqual(ensureGiftChimeDiamondBands([]), [defaultGiftChimeDiamondBand()]);
+  assert.deepEqual(ensureGiftChimeDiamondBands(null), [defaultGiftChimeDiamondBand()]);
+  const kept = ensureGiftChimeDiamondBands([{ minDiamonds: 10, maxDiamonds: 20, volume: 80 }]);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0]?.minDiamonds, 10);
+});
+
+test('空帯の初期化は共通の音と音量を引き継ぐ', () => {
+  const common = { kind: 'file' as const, fileName: 'common.wav' };
+  assert.deepEqual(
+    ensureGiftChimeDiamondBands([], { sound: common, volume: 150 }),
+    [
+      {
+        minDiamonds: 1,
+        maxDiamonds: null,
+        sound: common,
+        volume: 150,
+      },
+    ],
+  );
+});
+
+test('旧ダイヤ数モード移行はカタログのギフトを全部オンにする', () => {
+  assert.deepEqual(
+    enableAllGiftSpeakIds({ '1': true }, catalogGiftIds([
+      { id: '1', name: 'バラ' },
+      { id: '2', name: '宇宙' },
+      { id: '', name: '無視' },
+    ])),
+    { '1': true, '2': true },
+  );
 });
 
 test('サウンドのときは鳴らし先をアプリだけにする', () => {
@@ -181,6 +223,78 @@ test('個別音が無ければ統一音、無ければテンプレ', () => {
     DEFAULT_GIFT_SOUND_REF,
   );
   assert.deepEqual(resolveGiftChimeSound('8', undefined, undefined), DEFAULT_GIFT_SOUND_REF);
+});
+
+test('再生解決はチェック→個別→帯→共通の順', () => {
+  const file = { kind: 'file' as const, fileName: 'gift.wav' };
+  const bandFile = { kind: 'file' as const, fileName: 'band.wav' };
+  const common = { kind: 'file' as const, fileName: 'common.wav' };
+  const bands = normalizeGiftChimeDiamondBands([
+    { minDiamonds: 1, maxDiamonds: 10, sound: bandFile, volume: 40 },
+  ]);
+
+  assert.equal(
+    resolveGiftChimePlayback({
+      giftId: '9',
+      diamondCount: 5,
+      speakByGiftId: {},
+      bands,
+      commonSound: common,
+      commonVolume: 90,
+    }),
+    null,
+  );
+
+  assert.deepEqual(
+    resolveGiftChimePlayback({
+      giftId: '9',
+      diamondCount: 5,
+      speakByGiftId: { '9': true },
+      byGiftIdSound: { '9': file },
+      byGiftIdVolume: { '9': 25 },
+      bands,
+      commonSound: common,
+      commonVolume: 90,
+    }),
+    { sound: file, volume: 25 },
+  );
+
+  assert.deepEqual(
+    resolveGiftChimePlayback({
+      giftId: '9',
+      diamondCount: 5,
+      speakByGiftId: { '9': true },
+      bands,
+      commonSound: common,
+      commonVolume: 90,
+    }),
+    { sound: bandFile, volume: 40 },
+  );
+
+  assert.deepEqual(
+    resolveGiftChimePlayback({
+      giftId: '9',
+      diamondCount: 99,
+      speakByGiftId: { '9': true },
+      bands,
+      commonSound: common,
+      commonVolume: 90,
+    }),
+    { sound: common, volume: 90 },
+  );
+
+  assert.deepEqual(
+    resolveGiftChimePlayback({
+      giftId: '9',
+      diamondCount: 5,
+      speakByGiftId: {},
+      bands,
+      commonSound: common,
+      commonVolume: 90,
+      requireEnabled: false,
+    }),
+    { sound: bandFile, volume: 40 },
+  );
 });
 
 test('ダイヤ帯は空行を捨て、下限なしは1、上限なしは null', () => {

@@ -87,6 +87,7 @@ function syncOverlayRankingLikeSyncVisibility() {
   const syncSelect = $('overlay-ranking-like-sync');
   const isLikes =
     !(modeSelect instanceof HTMLSelectElement) || modeSelect.value !== 'diamonds';
+  // いいね／両方のときはいいね更新の設定を出す
   if (syncBlock instanceof HTMLElement) {
     syncBlock.hidden = !isLikes;
   }
@@ -265,6 +266,14 @@ function applyOverlayUrlCopy() {
   const rankingModeDiamonds = $('overlay-ranking-mode-diamonds-label');
   if (rankingModeDiamonds && uiCopy.overlayRankingModeDiamonds) {
     rankingModeDiamonds.textContent = uiCopy.overlayRankingModeDiamonds;
+  }
+  const rankingModeBothVertical = $('overlay-ranking-mode-both-vertical-label');
+  if (rankingModeBothVertical && uiCopy.overlayRankingModeBothVertical) {
+    rankingModeBothVertical.textContent = uiCopy.overlayRankingModeBothVertical;
+  }
+  const rankingModeBothHorizontal = $('overlay-ranking-mode-both-horizontal-label');
+  if (rankingModeBothHorizontal && uiCopy.overlayRankingModeBothHorizontal) {
+    rankingModeBothHorizontal.textContent = uiCopy.overlayRankingModeBothHorizontal;
   }
   const rankingModeHint = $('overlay-ranking-mode-hint');
   if (rankingModeHint && uiCopy.overlayRankingModeHint) {

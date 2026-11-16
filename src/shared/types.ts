@@ -152,8 +152,8 @@ export interface AppConfig {
   overlayLikeRankingEnabled: boolean;
   /** ランキングの表示人数（1〜10・初期5） */
   overlayLikeRankingMax: number;
-  /** ランキングの集計モード（いいね／ダイヤ） */
-  overlayRankingMode: 'likes' | 'diamonds';
+  /** ランキングの集計モード（いいね／ダイヤ／両方） */
+  overlayRankingMode: 'likes' | 'diamonds' | 'both-vertical' | 'both-horizontal';
   /** いいねランキングの更新方式（常時／ポーリング） */
   overlayRankingLikeSyncMode: 'live' | 'poll';
   /** いいねランキングのポーリング間隔（秒・1〜300） */

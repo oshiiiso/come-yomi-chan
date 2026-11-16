@@ -125,6 +125,32 @@ function isViewerNearBottom(scroller) {
   return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 48;
 }
 
+/** プログラムからの追従スクロール中は stick 判定を外さない */
+const viewerProgrammaticScroll = new WeakMap();
+
+function beginViewerProgrammaticScroll(log) {
+  if (!log) {
+    return;
+  }
+  viewerProgrammaticScroll.set(log, (viewerProgrammaticScroll.get(log) || 0) + 1);
+}
+
+function endViewerProgrammaticScroll(log) {
+  if (!log) {
+    return;
+  }
+  const next = (viewerProgrammaticScroll.get(log) || 0) - 1;
+  if (next <= 0) {
+    viewerProgrammaticScroll.delete(log);
+    return;
+  }
+  viewerProgrammaticScroll.set(log, next);
+}
+
+function isViewerProgrammaticScroll(log) {
+  return (viewerProgrammaticScroll.get(log) || 0) > 0;
+}
+
 function viewerCommentLog() {
   if (viewerLayout === 'custom') {
     const leaf = listDockLeaves(pruneDock(viewerDock)).find((item) => item.types.includes('comment'));
@@ -168,12 +194,61 @@ function setViewerStick(log, value) {
   }
 }
 
+function applyViewerLogScrollToLatest(log) {
+  if (!log) {
+    return;
+  }
+  beginViewerProgrammaticScroll(log);
+  const last = log.lastElementChild;
+  if (last instanceof HTMLElement) {
+    last.scrollIntoView({ block: 'end', inline: 'nearest' });
+  } else {
+    log.scrollTop = log.scrollHeight;
+  }
+  // scroll イベントのあとにカウンタを戻す
+  requestAnimationFrame(() => {
+    endViewerProgrammaticScroll(log);
+  });
+}
+
 function scrollViewerLogToLatest(log) {
   if (!log) {
     return;
   }
   setViewerStick(log, true);
-  log.scrollTop = log.scrollHeight;
+  applyViewerLogScrollToLatest(log);
+  // 行の高さ確定前だと半分隠れることがあるので、レイアウト後にもう一度合わせる
+  requestAnimationFrame(() => {
+    if (!getViewerStick(log)) {
+      return;
+    }
+    applyViewerLogScrollToLatest(log);
+    requestAnimationFrame(() => {
+      if (getViewerStick(log)) {
+        applyViewerLogScrollToLatest(log);
+      }
+    });
+  });
+}
+
+/** 画像読み込みで高さが増えたときも、追従中なら最新へ戻す */
+function watchViewerItemImagesForStick(log, item) {
+  if (!log || !(item instanceof HTMLElement) || !getViewerStick(log)) {
+    return;
+  }
+  const images = [...item.querySelectorAll('img')].filter((img) => !img.complete);
+  if (!images.length) {
+    return;
+  }
+  const resync = () => {
+    if (getViewerStick(log)) {
+      scrollViewerLogToLatest(log);
+    }
+  };
+  for (const img of images) {
+    img.addEventListener('load', resync, { once: true });
+    img.addEventListener('error', resync, { once: true });
+  }
 }
 
 function captureViewerScrollState() {
@@ -358,6 +433,7 @@ function appendViewerStatusLine(notice) {
   applyViewerSearch();
   if (stick) {
     scrollViewerLogToLatest(log);
+    watchViewerItemImagesForStick(log, item);
   }
   syncViewerEmpty();
   syncViewerLatestButton();
@@ -505,6 +581,7 @@ function appendViewerEvent(payload) {
   applyViewerFocus();
   if (stick) {
     scrollViewerLogToLatest(log);
+    watchViewerItemImagesForStick(log, item);
   }
   syncViewerEmpty();
   syncViewerLatestButton();

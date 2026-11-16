@@ -28,3 +28,9 @@ test('古い displayType 文字列でも判定する', () => {
 test('該当しなければ null', () => {
   assert.equal(socialEventType({ user: { nickname: 'test' } }), null);
 });
+
+test('action 数値だけでもフォロー／シェアを判定する', () => {
+  assert.equal(socialEventType({ action: 1 }), 'follow');
+  assert.equal(socialEventType({ action: 3 }), 'share');
+  assert.equal(socialEventType({ action: 0 }), null);
+});

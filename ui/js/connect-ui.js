@@ -164,7 +164,19 @@ function applyStatus(status) {
     speechPausedUi = nextStatus.speechPaused;
   }
   if (typeof nextStatus.commentSoundMuted === 'boolean') {
+    const wasMuted = commentSoundMutedUi;
     commentSoundMutedUi = nextStatus.commentSoundMuted;
+    if (!wasMuted && commentSoundMutedUi) {
+      if (typeof clearLiveAppChimes === 'function') {
+        clearLiveAppChimes();
+      }
+      if (typeof clearPendingAppTts === 'function') {
+        clearPendingAppTts();
+      }
+      if (typeof skipAppTtsPlayback === 'function') {
+        skipAppTtsPlayback();
+      }
+    }
   }
   if (typeof syncPauseMuteButtons === 'function') {
     syncPauseMuteButtons();

@@ -171,7 +171,11 @@ async function init() {
     if (!event.target.classList?.contains('viewer')) {
       return;
     }
-    setViewerStick(event.target, isViewerNearBottom(event.target));
+    if (typeof isViewerProgrammaticScroll === 'function' && isViewerProgrammaticScroll(event.target)) {
+      setViewerStick(event.target, true);
+    } else {
+      setViewerStick(event.target, isViewerNearBottom(event.target));
+    }
     syncViewerLatestButton();
     hideViewerUserMenu();
   }, true);
@@ -825,6 +829,17 @@ async function init() {
     const result = await window.liveTts.toggleCommentSoundMute();
     if (result?.ok) {
       commentSoundMutedUi = Boolean(result.muted);
+      if (commentSoundMutedUi) {
+        if (typeof clearLiveAppChimes === 'function') {
+          clearLiveAppChimes();
+        }
+        if (typeof clearPendingAppTts === 'function') {
+          clearPendingAppTts();
+        }
+        if (typeof skipAppTtsPlayback === 'function') {
+          skipAppTtsPlayback();
+        }
+      }
       syncPauseMuteButtons();
     }
     setToast(result.message, !result.ok);

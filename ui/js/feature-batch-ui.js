@@ -116,10 +116,22 @@ function syncAllSoundTemplateResetButtons() {
   }
 }
 
-function giftChimeMatchModeValue() {
-  return document.querySelector('input[name="gift-chime-match-mode"]:checked')?.value === 'diamond'
-    ? 'diamond'
-    : 'gift';
+function defaultGiftChimeBandUi() {
+  return {
+    minDiamonds: 1,
+    maxDiamonds: null,
+    volume: normalizeGiftChimeVolumeUi(
+      typeof giftChimeVolume !== 'undefined' ? giftChimeVolume : 100,
+    ),
+    sound: normalizeSoundRefUi(
+      typeof giftChimeSoundRef !== 'undefined' ? giftChimeSoundRef : null,
+      'gift',
+    ),
+  };
+}
+
+function ensureGiftChimeBandsUi(bands) {
+  return Array.isArray(bands) && bands.length > 0 ? bands : [defaultGiftChimeBandUi()];
 }
 
 function syncCommentNotifyModeUi() {
@@ -199,7 +211,6 @@ function syncAllEventNotifyModeUi() {
 function syncGiftNotifyModeUi() {
   const speakOn = Boolean($('speak-gift')?.checked);
   const mode = document.querySelector('input[name="gift-notify-mode"]:checked')?.value || 'speak';
-  const matchMode = giftChimeMatchModeValue();
   const whenSpeak = $('gift-notify-when-speak');
   if (whenSpeak) {
     whenSpeak.hidden = !speakOn;
@@ -212,23 +223,22 @@ function syncGiftNotifyModeUi() {
   if (box) {
     box.hidden = !speakOn || mode !== 'chime';
   }
+  const showChime = speakOn && mode === 'chime';
   const commonBlock = $('gift-chime-common-block');
   if (commonBlock) {
-    commonBlock.hidden = !speakOn || mode !== 'chime' || matchMode === 'diamond';
+    commonBlock.hidden = !showChime;
   }
   const bandsBox = $('gift-chime-diamond-bands');
   if (bandsBox) {
-    bandsBox.hidden = !speakOn || mode !== 'chime' || matchMode !== 'diamond';
+    bandsBox.hidden = !showChime;
   }
-  const speakList = $('gift-speak-list');
   const speakCard = $('gift-speak-card');
   if (speakCard) {
-    const showSpeak = speakOn && mode === 'chime' && matchMode === 'gift';
-    speakCard.hidden = !showSpeak;
+    speakCard.hidden = !showChime;
     for (const input of speakCard.querySelectorAll('[data-gift-speak-id]')) {
-      input.disabled = !showSpeak;
+      input.disabled = !showChime;
     }
-    if (!showSpeak && typeof stopGiftChimePreview === 'function') {
+    if (!showChime && typeof stopGiftChimePreview === 'function') {
       stopGiftChimePreview();
     }
   }
@@ -328,7 +338,7 @@ function collectGiftChimeDiamondBandsUi() {
 function validateGiftChimeDiamondBandsForm() {
   const speakOn = Boolean($('speak-gift')?.checked);
   const mode = document.querySelector('input[name="gift-notify-mode"]:checked')?.value || 'speak';
-  if (!speakOn || mode !== 'chime' || giftChimeMatchModeValue() !== 'diamond') {
+  if (!speakOn || mode !== 'chime') {
     return '';
   }
   const drafts = readDiamondBandDraftRows();
@@ -340,6 +350,11 @@ function validateGiftChimeDiamondBandsForm() {
     }
   }
   const bands = normalizeDiamondBandsFromUi(drafts);
+  if (bands.length < 1) {
+    return (
+      uiCopy.giftChimeDiamondBandMinRequired || 'ダイヤ数の帯は1つ以上必要です'
+    );
+  }
   const issue = validateDiamondBandsUi(bands);
   if (issue === 'overlap') {
     return uiCopy.invalidGiftChimeBandOverlap || 'ダイヤ数の帯が重なっています。範囲を直してください';
@@ -375,15 +390,13 @@ function renderGiftChimeBandList(bands) {
   if (!list) {
     return;
   }
-  const rows =
-    Array.isArray(bands) && bands.length > 0
-      ? bands
-      : [{ minDiamonds: '', maxDiamonds: '', volume: 100, sound: { kind: 'template', id: 'gift' } }];
+  const rows = ensureGiftChimeBandsUi(bands);
   list.replaceChildren();
   const minPh = uiCopy.giftChimeDiamondMinPlaceholder || '例: 1';
   const maxPh = uiCopy.giftChimeDiamondMaxPlaceholder || '例: 10（空＝上限なし）';
   const volumeLabel = uiCopy.giftChimeVolumeLabel || '音量';
   const removeLabel = uiCopy.giftChimeDiamondBandRemove || '削除';
+  const canRemove = rows.length > 1;
   for (const [bandIndex, band] of rows.entries()) {
     const li = document.createElement('li');
     li.className = 'gift-chime-band';
@@ -503,18 +516,33 @@ function renderGiftChimeBandList(bands) {
     removeBtn.textContent = '×';
     removeBtn.setAttribute('aria-label', removeLabel);
     removeBtn.title = removeLabel;
+    removeBtn.disabled = !canRemove;
+    removeBtn.hidden = !canRemove;
     removeBtn.addEventListener('click', () => {
+      if (!canRemove) {
+        return;
+      }
       const index = [...list.children].indexOf(li);
       removeGiftChimeBandAt(index);
     });
 
     actions.append(testBtn, removeBtn);
 
-    minInput.addEventListener('input', () => noteFormChanged());
-    maxInput.addEventListener('input', () => noteFormChanged());
+    minInput.addEventListener('input', () => noteGiftChimeBandChanged());
+    maxInput.addEventListener('input', () => noteGiftChimeBandChanged());
+    for (const input of volumeControls.querySelectorAll('input')) {
+      input.addEventListener('input', () => noteGiftChimeBandChanged());
+    }
 
     li.append(range, soundCell, volumeWrap, actions);
     list.append(li);
+  }
+}
+
+function noteGiftChimeBandChanged() {
+  noteFormChanged();
+  if (typeof renderGiftSpeakList === 'function') {
+    renderGiftSpeakList();
   }
 }
 
@@ -530,7 +558,7 @@ function resetBandSound(row, soundName, syncReset) {
   if (typeof syncReset === 'function') {
     syncReset();
   }
-  noteFormChanged();
+  noteGiftChimeBandChanged();
 }
 
 async function pickBandSound(row, soundName, syncReset) {
@@ -555,7 +583,7 @@ async function pickBandSound(row, soundName, syncReset) {
   if (typeof syncReset === 'function') {
     syncReset();
   }
-  noteFormChanged();
+  noteGiftChimeBandChanged();
 }
 
 function addGiftChimeBandRow() {
@@ -587,7 +615,7 @@ function addGiftChimeBandRow() {
 
 function removeGiftChimeBandAt(index) {
   const drafts = readDiamondBandDraftRows();
-  if (index < 0 || index >= drafts.length) {
+  if (index < 0 || index >= drafts.length || drafts.length <= 1) {
     return;
   }
   drafts.splice(index, 1);
@@ -607,17 +635,15 @@ function fillGiftNotifyUi(config) {
   for (const input of document.querySelectorAll('input[name="gift-notify-mode"]')) {
     input.checked = input.value === mode;
   }
-  const matchMode = config?.giftChimeMatchMode === 'diamond' ? 'diamond' : 'gift';
-  for (const input of document.querySelectorAll('input[name="gift-chime-match-mode"]')) {
-    input.checked = input.value === matchMode;
-  }
   giftChimeSoundRef = normalizeSoundRefUi(config?.giftChimeSound, 'gift');
   paintSoundLabel('gift-chime-sound-label', giftChimeSoundRef);
   giftChimeVolume = normalizeGiftChimeVolumeUi(config?.giftChimeVolume);
   paintGiftChimeCommonVolume();
-  giftChimeDiamondBandsState = Array.isArray(config?.giftChimeDiamondBands)
-    ? structuredClone(config.giftChimeDiamondBands)
-    : [];
+  giftChimeDiamondBandsState = ensureGiftChimeBandsUi(
+    Array.isArray(config?.giftChimeDiamondBands)
+      ? structuredClone(config.giftChimeDiamondBands)
+      : [],
+  );
   renderGiftChimeBandList(giftChimeDiamondBandsState);
   const commentMode = config?.commentNotifyMode === 'sound' ? 'sound' : 'speak';
   for (const input of document.querySelectorAll('input[name="comment-notify-mode"]')) {
@@ -644,6 +670,10 @@ function fillGiftNotifyUi(config) {
     const bandsHint = $('gift-chime-diamond-bands-hint');
     if (bandsHint && uiCopy.giftChimeDiamondBandsHint) {
       bandsHint.textContent = uiCopy.giftChimeDiamondBandsHint;
+    }
+    const commonHint = $('gift-chime-common-volume-hint');
+    if (commonHint && uiCopy.giftChimeCommonVolumeHint) {
+      commonHint.textContent = uiCopy.giftChimeCommonVolumeHint;
     }
     const addBtn = $('gift-chime-band-add');
     if (addBtn && uiCopy.giftChimeDiamondBandAdd) {
@@ -727,10 +757,10 @@ function collectGiftNotifyUi() {
         : 'speak',
     giftChimePlayApp: true,
     giftChimePlayOverlay: false,
-    giftChimeMatchMode: giftChimeMatchModeValue(),
+    giftChimeMatchMode: 'gift',
     giftChimeSound: { ...giftChimeSoundRef },
     giftChimeVolume,
-    giftChimeDiamondBands: collectGiftChimeDiamondBandsUi(),
+    giftChimeDiamondBands: ensureGiftChimeBandsUi(collectGiftChimeDiamondBandsUi()),
     commentNotifyMode,
     commentSoundEnabled: commentNotifyMode === 'sound',
     commentSound: { ...commentSoundRef },
@@ -1330,6 +1360,20 @@ function playUrlWithGain(url, gain, onFail, onEnded, levelWrap) {
     }
     ended();
   };
+  const recoverOrFinish = () => {
+    if (finished) {
+      return;
+    }
+    // true を返したらテンプレ再生へ引き継いだので、ここでは終わらせない
+    if (fail() === true) {
+      finished = true;
+      if (levelWrap) {
+        stopSoundLevelWatch();
+      }
+      return;
+    }
+    finish();
+  };
   const stopAudio = (audio) => {
     try {
       audio.pause();
@@ -1344,14 +1388,8 @@ function playUrlWithGain(url, gain, onFail, onEnded, levelWrap) {
     const audio = new Audio(url);
     audio.volume = safeGain;
     audio.addEventListener('ended', finish);
-    audio.addEventListener('error', () => {
-      fail();
-      finish();
-    });
-    void audio.play().catch(() => {
-      fail();
-      finish();
-    });
+    audio.addEventListener('error', recoverOrFinish);
+    void audio.play().catch(recoverOrFinish);
     return () => {
       stopAudio(audio);
       finish();
@@ -1361,8 +1399,7 @@ function playUrlWithGain(url, gain, onFail, onEnded, levelWrap) {
   // 100超、または試し聞きのレベル表示は decodeAudioData + GainNode（CORS 付き /sounds 前提）
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) {
-    fail();
-    finish();
+    recoverOrFinish();
     return () => undefined;
   }
   if (!appChimeContext) {
@@ -1421,8 +1458,7 @@ function playUrlWithGain(url, gain, onFail, onEnded, levelWrap) {
       if (cancelled || finished) {
         return;
       }
-      fail();
-      finish();
+      recoverOrFinish();
     }
   };
   void startBoost();
@@ -1473,9 +1509,17 @@ function pumpAppChime() {
       ? payload.volume
       : 100;
   const gain = Math.max(0, Math.min(MAX_GIFT_CHIME_GAIN, volumeRaw / DEFAULT_GIFT_CHIME_VOLUME));
+  const templateId = resolveBuiltinTemplateId(payload);
+  const playTemplate = () => {
+    const builtinStop = playBuiltinAppChime(gain, finishAppChime, templateId);
+    if (generation === appChimeGeneration && appChimeActive) {
+      appChimeStop = builtinStop;
+    }
+    return true;
+  };
   const stop = url
-    ? playUrlWithGain(url, gain, () => undefined, finishAppChime)
-    : playBuiltinAppChime(gain, finishAppChime, resolveBuiltinTemplateId(payload));
+    ? playUrlWithGain(url, gain, playTemplate, finishAppChime)
+    : playBuiltinAppChime(gain, finishAppChime, templateId);
   // 再生開始の途中で終わったときは、次の音の参照を上書きしない
   if (generation === appChimeGeneration && appChimeActive) {
     appChimeStop = stop;
@@ -1483,11 +1527,30 @@ function pumpAppChime() {
 }
 
 function playAppSound(payload) {
+  if (commentSoundMutedUi) {
+    return;
+  }
   appChimeQueue.push(payload);
   while (appChimeQueue.length > APP_CHIME_QUEUE_MAX) {
     appChimeQueue.shift();
   }
   pumpAppChime();
+}
+
+/** ライブ効果音の待ちと再生中を止める（試し聞きは残す）。 */
+function clearLiveAppChimes() {
+  appChimeQueue.length = 0;
+  appChimeGeneration += 1;
+  const stop = appChimeStop;
+  appChimeStop = null;
+  appChimeActive = false;
+  if (typeof stop === 'function') {
+    try {
+      stop();
+    } catch {
+      // ignore
+    }
+  }
 }
 
 /** 読み上げは効果音と別に順番再生する（飛ばす／待ち捨て対応）。 */
@@ -1549,6 +1612,12 @@ function handleAppSpeechAudioControl(payload) {
   }
   if (action === 'clear-pending') {
     clearPendingAppTts();
+    return;
+  }
+  if (action === 'mute-sfx') {
+    clearLiveAppChimes();
+    clearPendingAppTts();
+    skipAppTtsPlayback();
   }
 }
 
@@ -1646,6 +1715,11 @@ async function pumpAppTts() {
 }
 
 function handleAppPlaySound(payload) {
+  const isPreview = Boolean(payload && typeof payload === 'object' && payload.preview);
+  // ライブ音だけミュート。設定の試し聞き／読み上げテストは通す
+  if (commentSoundMutedUi && !isPreview) {
+    return;
+  }
   if (payload && typeof payload === 'object' && payload.kind === 'tts') {
     enqueueAppTts(payload.soundUrl);
     return;
@@ -1789,12 +1863,6 @@ function bindGiftNotifyAndProfiles() {
   for (const input of document.querySelectorAll('input[name="comment-notify-mode"]')) {
     input.addEventListener('change', () => {
       syncCommentNotifyModeUi();
-      noteFormChanged();
-    });
-  }
-  for (const input of document.querySelectorAll('input[name="gift-chime-match-mode"]')) {
-    input.addEventListener('change', () => {
-      syncGiftNotifyModeUi();
       noteFormChanged();
     });
   }

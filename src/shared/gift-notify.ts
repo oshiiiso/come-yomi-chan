@@ -103,6 +103,69 @@ export function normalizeGiftChimeMatchMode(raw: unknown): GiftChimeMatchMode {
   return raw === 'diamond' ? 'diamond' : 'gift';
 }
 
+/** 旧設定の読み取り専用。保存時は常に gift に寄せる。 */
+export function wasGiftChimeDiamondMatchMode(raw: unknown): boolean {
+  return normalizeGiftChimeMatchMode(raw) === 'diamond';
+}
+
+export function defaultGiftChimeDiamondBand(fallback?: {
+  sound?: SoundRef;
+  volume?: number;
+}): GiftChimeDiamondBand {
+  return {
+    minDiamonds: 1,
+    maxDiamonds: null,
+    sound: normalizeGiftSoundRef(fallback?.sound ?? DEFAULT_GIFT_SOUND_REF),
+    volume: normalizeGiftChimeVolume(
+      fallback?.volume ?? DEFAULT_GIFT_CHIME_VOLUME,
+    ),
+  };
+}
+
+/** 空なら 1〜上限なしの初期帯を1本入れる（音・音量は共通の音を引き継ぐ）。 */
+export function ensureGiftChimeDiamondBands(
+  raw: unknown,
+  fallback?: { sound?: SoundRef; volume?: number },
+): GiftChimeDiamondBand[] {
+  const bands = normalizeGiftChimeDiamondBands(raw);
+  return bands.length > 0 ? bands : [defaultGiftChimeDiamondBand(fallback)];
+}
+
+/** 旧ダイヤ数モード移行用。カタログ上のギフトをすべてオンにする。 */
+export function enableAllGiftSpeakIds(
+  current: Record<string, boolean> | undefined,
+  giftIds: Iterable<unknown>,
+): Record<string, boolean> {
+  const out = normalizeGiftSpeakById(current);
+  for (const raw of giftIds) {
+    const id = String(raw ?? '').trim();
+    if (id) {
+      out[id] = true;
+    }
+  }
+  return out;
+}
+
+export function catalogGiftIds(raw: unknown): string[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      continue;
+    }
+    const id = String((item as { id?: unknown }).id ?? '').trim();
+    if (!id || seen.has(id)) {
+      continue;
+    }
+    seen.add(id);
+    out.push(id);
+  }
+  return out;
+}
+
 /** サウンドのときはアプリ本体だけ鳴らす（UI では選ばせない）。 */
 export function normalizeGiftChimeDestinations(params: {
   mode: GiftNotifyMode;
@@ -173,10 +236,58 @@ export function resolveGiftChimeSound(
   fallback: SoundRef | undefined,
 ): SoundRef {
   const id = String(giftId || '').trim();
-  if (id && byGiftId?.[id]) {
+  if (id && byGiftId?.[id]?.kind === 'file') {
     return normalizeGiftSoundRef(byGiftId[id]);
   }
   return normalizeGiftSoundRef(fallback ?? DEFAULT_GIFT_SOUND_REF);
+}
+
+/**
+ * ギフトサウンドの最終解決。
+ * 有効チェック → 個別ファイル → ダイヤ帯 → 共通テンプレ。
+ * requireEnabled=false のときは試し聞き用にチェックを見ない。
+ */
+export function resolveGiftChimePlayback(params: {
+  giftId?: string;
+  diamondCount?: number;
+  speakByGiftId?: Record<string, boolean>;
+  byGiftIdSound?: Record<string, SoundRef>;
+  byGiftIdVolume?: Record<string, number>;
+  bands?: GiftChimeDiamondBand[];
+  commonSound?: SoundRef;
+  commonVolume?: number;
+  requireEnabled?: boolean;
+}): { sound: SoundRef; volume: number } | null {
+  const requireEnabled = params.requireEnabled !== false;
+  if (requireEnabled && !shouldSpeakGiftById(params.giftId, params.speakByGiftId)) {
+    return null;
+  }
+  const id = String(params.giftId || '').trim();
+  const custom = id ? params.byGiftIdSound?.[id] : undefined;
+  if (custom?.kind === 'file') {
+    return {
+      sound: normalizeGiftSoundRef(custom),
+      volume: giftChimeVolumeForId(id, params.byGiftIdVolume),
+    };
+  }
+  const band = findGiftChimeDiamondBand(
+    params.diamondCount ?? 0,
+    params.bands ?? [],
+  );
+  if (band) {
+    const sound = resolveGiftChimeBandSound(band);
+    if (!sound) {
+      return null;
+    }
+    return {
+      sound,
+      volume: normalizeGiftChimeVolume(band.volume),
+    };
+  }
+  return {
+    sound: normalizeGiftSoundRef(params.commonSound ?? DEFAULT_GIFT_SOUND_REF),
+    volume: normalizeGiftChimeVolume(params.commonVolume),
+  };
 }
 
 function asBandInt(value: unknown): number | null {

@@ -14,8 +14,11 @@ import {
   normalizeOverlayLikeRankingMax,
   normalizeOverlayRankingLikePollSec,
   normalizeOverlayRankingLikeSyncMode,
+  isOverlayRankingBothMode,
   normalizeOverlayRankingMode,
   overlayRankingBroadcastPlan,
+  overlayRankingIncludesDiamonds,
+  overlayRankingIncludesLikes,
   sameRanking,
 } from '../../shared/like-ranking';
 
@@ -29,11 +32,18 @@ test('ランキング件数は 1〜10・初期5', () => {
   assert.equal(normalizeOverlayLikeRankingMax(3.9), 3);
 });
 
-test('ランキングモードは likes / diamonds・初期 likes', () => {
+test('ランキングモードは likes / diamonds / 両方・初期 likes', () => {
   assert.equal(DEFAULT_OVERLAY_RANKING_MODE, 'likes');
   assert.equal(normalizeOverlayRankingMode(undefined), 'likes');
   assert.equal(normalizeOverlayRankingMode('diamonds'), 'diamonds');
+  assert.equal(normalizeOverlayRankingMode('both-vertical'), 'both-vertical');
+  assert.equal(normalizeOverlayRankingMode('both-horizontal'), 'both-horizontal');
   assert.equal(normalizeOverlayRankingMode('other'), 'likes');
+  assert.equal(isOverlayRankingBothMode('both-vertical'), true);
+  assert.equal(isOverlayRankingBothMode('likes'), false);
+  assert.equal(overlayRankingIncludesLikes('both-horizontal'), true);
+  assert.equal(overlayRankingIncludesDiamonds('both-vertical'), true);
+  assert.equal(overlayRankingIncludesDiamonds('likes'), false);
 });
 
 test('いいね更新は live / poll・初期 live', () => {
@@ -110,6 +120,25 @@ test('ランキング配信は表示オンのときだけ更新する', () => {
       overlayRankingMode: 'diamonds',
     }).diamondsImmediate,
     true,
+  );
+  assert.deepEqual(
+    overlayRankingBroadcastPlan({
+      ...off,
+      overlayLikeRankingEnabled: true,
+      overlayRankingMode: 'both-vertical',
+      overlayRankingLikeSyncMode: 'live',
+    }),
+    { likesImmediate: true, diamondsImmediate: true, likePollSec: null },
+  );
+  assert.deepEqual(
+    overlayRankingBroadcastPlan({
+      ...off,
+      overlayLikeRankingEnabled: true,
+      overlayRankingMode: 'both-horizontal',
+      overlayRankingLikeSyncMode: 'poll',
+      overlayRankingLikePollSec: 12,
+    }),
+    { likesImmediate: false, diamondsImmediate: true, likePollSec: 12 },
   );
   assert.equal(
     overlayRankingBroadcastPlan({

@@ -4,9 +4,27 @@ export const OVERLAY_LIKE_RANKING_MAX = 10;
 export const DEFAULT_OVERLAY_LIKE_RANKING_MAX = 5;
 export const DEFAULT_OVERLAY_LIKE_RANKING_ENABLED = true;
 
-export const OVERLAY_RANKING_MODES = ['likes', 'diamonds'] as const;
+export const OVERLAY_RANKING_MODES = [
+  'likes',
+  'diamonds',
+  'both-vertical',
+  'both-horizontal',
+] as const;
 export type OverlayRankingMode = (typeof OVERLAY_RANKING_MODES)[number];
 export const DEFAULT_OVERLAY_RANKING_MODE: OverlayRankingMode = 'likes';
+
+/** いいね表とダイヤ表を同時に出すか */
+export function isOverlayRankingBothMode(mode: unknown): boolean {
+  return mode === 'both-vertical' || mode === 'both-horizontal';
+}
+
+export function overlayRankingIncludesLikes(mode: unknown): boolean {
+  return mode !== 'diamonds';
+}
+
+export function overlayRankingIncludesDiamonds(mode: unknown): boolean {
+  return mode === 'diamonds' || isOverlayRankingBothMode(mode);
+}
 
 /** いいねランキングの配信ソース更新方式 */
 export const OVERLAY_RANKING_LIKE_SYNC_MODES = ['live', 'poll'] as const;
@@ -33,6 +51,8 @@ export type LikeRankEntry = RankEntry;
 
 export interface OverlayRankingPayload {
   entries: RankEntry[];
+  /** 両方モード時のダイヤ順位。単一モードでは省略 */
+  diamondsEntries?: RankEntry[];
   max: number;
   enabled: boolean;
   mode: OverlayRankingMode;
@@ -62,7 +82,14 @@ export function normalizeOverlayLikeRankingEnabled(value: unknown): boolean {
 }
 
 export function normalizeOverlayRankingMode(value: unknown): OverlayRankingMode {
-  return value === 'diamonds' ? 'diamonds' : 'likes';
+  if (
+    value === 'diamonds' ||
+    value === 'both-vertical' ||
+    value === 'both-horizontal'
+  ) {
+    return value;
+  }
+  return 'likes';
 }
 
 export function normalizeOverlayRankingLikeSyncMode(
@@ -156,15 +183,17 @@ export function overlayRankingBroadcastPlan(config: {
   if (!normalizeOverlayLikeRankingEnabled(config.overlayLikeRankingEnabled)) {
     return { likesImmediate: false, diamondsImmediate: false, likePollSec: null };
   }
-  if (normalizeOverlayRankingMode(config.overlayRankingMode) === 'diamonds') {
+  const mode = normalizeOverlayRankingMode(config.overlayRankingMode);
+  if (mode === 'diamonds') {
     return { likesImmediate: false, diamondsImmediate: true, likePollSec: null };
   }
+  const diamondsImmediate = overlayRankingIncludesDiamonds(mode);
   if (normalizeOverlayRankingLikeSyncMode(config.overlayRankingLikeSyncMode) === 'poll') {
     return {
       likesImmediate: false,
-      diamondsImmediate: false,
+      diamondsImmediate,
       likePollSec: normalizeOverlayRankingLikePollSec(config.overlayRankingLikePollSec),
     };
   }
-  return { likesImmediate: true, diamondsImmediate: false, likePollSec: null };
+  return { likesImmediate: true, diamondsImmediate, likePollSec: null };
 }

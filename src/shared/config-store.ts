@@ -86,15 +86,17 @@ import { normalizeNicknameMap } from './nickname-map';
 import { DEFAULT_SPEECH_QUEUE, normalizeSpeechQueue } from './speech-queue';
 import {
   DEFAULT_GIFT_CHIME_VOLUME,
+  catalogGiftIds,
+  enableAllGiftSpeakIds,
+  ensureGiftChimeDiamondBands,
   normalizeGiftChimeDestinations,
-  normalizeGiftChimeDiamondBands,
-  normalizeGiftChimeMatchMode,
   normalizeGiftChimeVolume,
   normalizeGiftChimeVolumeById,
   normalizeCommentNotifyMode,
   normalizeGiftNotifyMode,
   normalizeGiftSpeakById,
   pruneGiftChimeVolumeById,
+  wasGiftChimeDiamondMatchMode,
 } from './gift-notify';
 import {
   defaultEventSoundMap,
@@ -139,7 +141,7 @@ type StoreSchema = {
   config: StoredConfig;
 };
 
-const CONFIG_VERSION = 4;
+const CONFIG_VERSION = 5;
 
 function overlayUrlFrom(port: number): string {
   return overlayPublicUrl(port);
@@ -240,7 +242,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   giftChimeByGiftId: {},
   giftChimeVolumeByGiftId: {},
   giftSpeakByGiftId: {},
-  giftChimeDiamondBands: [],
+  giftChimeDiamondBands: ensureGiftChimeDiamondBands([]),
   commentNotifyMode: 'speak',
   commentSoundEnabled: false,
   commentSound: DEFAULT_SOUND_REF,
@@ -406,6 +408,14 @@ export class ConfigStore {
     });
     const commentNotifyMode = normalizeCommentNotifyMode(merged.commentNotifyMode);
     const events = normalizeEvents(merged.events);
+    const wasDiamondMatch = wasGiftChimeDiamondMatchMode(merged.giftChimeMatchMode);
+    let giftSpeakByGiftId = normalizeGiftSpeakById(merged.giftSpeakByGiftId);
+    if (wasDiamondMatch) {
+      giftSpeakByGiftId = enableAllGiftSpeakIds(
+        giftSpeakByGiftId,
+        catalogGiftIds(merged.cachedTestGifts),
+      );
+    }
 
     return {
       uniqueId: asString(merged.uniqueId, '').replace(/^@/, '').trim(),
@@ -466,7 +476,7 @@ export class ConfigStore {
       giftNotifyMode,
       giftChimePlayApp: giftChimeDest.playApp,
       giftChimePlayOverlay: giftChimeDest.playOverlay,
-      giftChimeMatchMode: normalizeGiftChimeMatchMode(merged.giftChimeMatchMode),
+      giftChimeMatchMode: 'gift',
       giftChimeSound: normalizeGiftSoundRef(merged.giftChimeSound),
       giftChimeVolume: normalizeGiftChimeVolume(
         merged.giftChimeVolume ?? DEFAULT_GIFT_CHIME_VOLUME,
@@ -476,8 +486,13 @@ export class ConfigStore {
         normalizeGiftChimeVolumeById(merged.giftChimeVolumeByGiftId),
         normalizeGiftSoundRefMap(merged.giftChimeByGiftId),
       ),
-      giftSpeakByGiftId: normalizeGiftSpeakById(merged.giftSpeakByGiftId),
-      giftChimeDiamondBands: normalizeGiftChimeDiamondBands(merged.giftChimeDiamondBands),
+      giftSpeakByGiftId,
+      giftChimeDiamondBands: ensureGiftChimeDiamondBands(merged.giftChimeDiamondBands, {
+        sound: normalizeGiftSoundRef(merged.giftChimeSound),
+        volume: normalizeGiftChimeVolume(
+          merged.giftChimeVolume ?? DEFAULT_GIFT_CHIME_VOLUME,
+        ),
+      }),
       commentNotifyMode,
       commentSoundEnabled: commentNotifyMode === 'sound',
       commentSound: normalizeSoundRef(merged.commentSound, DEFAULT_SOUND_REF),
