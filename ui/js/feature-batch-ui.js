@@ -1101,7 +1101,8 @@ async function applySelectedProfile() {
   }
   if (result?.ok && Array.isArray(result.missingSoundFiles) && result.missingSoundFiles.length > 0) {
     setToast(
-      uiCopy.soundFilesMissing ||
+      result.message ||
+        uiCopy.soundFilesMissing ||
         '一部の効果音ファイルが見つかりません。テンプレ音で代用します。ファイルをもう一度選んでください。',
       true,
     );

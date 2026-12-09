@@ -50,6 +50,14 @@ function dirtied(): AppConfig {
   next.ttsEngineId = 'voicevox';
   next.alwaysOnTop = true;
   next.viewerLogMaxRows = 2500;
+  next.companionApps = [
+    {
+      id: 'c1',
+      name: 'OBS',
+      exePath: 'C:\\Apps\\obs64.exe',
+      launchOnStart: true,
+    },
+  ];
   next.configProfiles = [
     { id: 'p1', name: '保存', updatedAt: '2026-01-01T00:00:00.000Z', config: { ttsRate: 3 } },
   ];
@@ -129,6 +137,7 @@ test('アプリタブはプロファイルと窓位置を残す', () => {
   const next = reset('app');
   assert.equal(next.alwaysOnTop, false);
   assert.equal(next.viewerLogMaxRows, DEFAULT_CONFIG.viewerLogMaxRows);
+  assert.deepEqual(next.companionApps, []);
   assert.equal(next.configProfiles.length, 1);
   assert.equal(next.activeConfigProfileId, 'p1');
   assert.equal(next.viewerFontSize, 40);

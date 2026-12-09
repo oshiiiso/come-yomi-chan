@@ -159,9 +159,3 @@ export function profileFromImportPayload(
     activeConfigProfileId: current.activeConfigProfileId,
   });
 }
-
-export function profileExportFileName(name: string, now = new Date()): string {
-  const pad = (num: number) => String(num).padStart(2, '0');
-  const safe = name.replace(/[\\/:*?"<>|]/g, '_').trim() || 'profile';
-  return `コメ読みちゃん_${safe}_${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}.json`;
-}

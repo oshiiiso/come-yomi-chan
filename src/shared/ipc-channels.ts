@@ -27,6 +27,8 @@ export const IpcChannels = {
   COPY_VOICEVOX_CREDIT: 'tts:copy-credit',
   PICK_VOICEVOX_EXE: 'tts:pick-voicevox',
   LAUNCH_VOICEVOX: 'tts:launch-voicevox',
+  PICK_COMPANION_EXE: 'companion:pick-exe',
+  LAUNCH_COMPANION: 'companion:launch',
   APP_NOTICE: 'app:notice',
   VIEWER_EVENT: 'viewer:event',
   SAVE_SESSION_LOG: 'log:save',

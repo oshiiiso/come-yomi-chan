@@ -165,6 +165,7 @@ const SCALAR_KEYS = {
     'pauseSpeechHotkey',
     'muteCommentSoundHotkey',
     'viewerLogMaxRows',
+    'companionApps',
   ],
 } as const satisfies Record<SettingsTabId, readonly (keyof AppConfig)[]>;
 

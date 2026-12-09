@@ -98,6 +98,14 @@ import {
 } from '../tts/voicevox-launcher';
 import { VoicevoxTtsEngine } from '../tts/voicevox-tts-engine';
 import { WindowsTtsEngine } from '../tts/windows-tts-engine';
+import {
+  findCompanionApp,
+  type CompanionAppEntry,
+} from '../shared/companion-apps';
+import {
+  ensureCompanionRunning,
+  type CompanionLaunchStatus,
+} from './companion-launcher';
 import { overlayGiftImagePath } from '../overlay-server/gift-image-proxy';
 import { EMPTY_USER_LIVE_BADGES } from '../tiktok/user-badges';
 import {
@@ -148,6 +156,11 @@ export class SessionManager extends EventEmitter {
   private connectToken = 0;
   private lastConnectError = '';
   private readonly noticeAt = new Map<string, number>();
+  private companionLaunchPromises = new Map<
+    string,
+    Promise<{ ok: boolean; message: string; alreadyRunning: boolean }>
+  >();
+
   private voicevoxLaunchPromise: Promise<{
     ok: boolean;
     message: string;
@@ -402,6 +415,88 @@ export class SessionManager extends EventEmitter {
     } catch (error) {
       logger.error(`声一覧の取得に失敗しました: ${getErrorMessage(error)}`);
       return [];
+    }
+  }
+
+  async launchCompanionsOnStart(): Promise<{ ok: boolean; message: string } | null> {
+    const notices: Array<{ ok: boolean; message: string }> = [];
+    const apps = this.configStore.get().companionApps;
+    for (const entry of apps) {
+      if (!entry.launchOnStart) {
+        continue;
+      }
+      const result = await this.launchCompanion(entry.id);
+      if (result.ok && result.alreadyRunning) {
+        continue;
+      }
+      notices.push({ ok: result.ok, message: result.message });
+    }
+    if (notices.length === 0) {
+      return null;
+    }
+    if (notices.length === 1) {
+      return notices[0];
+    }
+    return {
+      ok: notices.every((notice) => notice.ok),
+      message: notices.map((notice) => notice.message).join(' · '),
+    };
+  }
+
+  async launchCompanion(id: string): Promise<{
+    ok: boolean;
+    message: string;
+    alreadyRunning: boolean;
+  }> {
+    const trimmed = id.trim();
+    const existing = this.companionLaunchPromises.get(trimmed);
+    if (existing) {
+      return existing;
+    }
+    const pending = this.runCompanionLaunch(trimmed).finally(() => {
+      this.companionLaunchPromises.delete(trimmed);
+    });
+    this.companionLaunchPromises.set(trimmed, pending);
+    return pending;
+  }
+
+  private async runCompanionLaunch(id: string): Promise<{
+    ok: boolean;
+    message: string;
+    alreadyRunning: boolean;
+  }> {
+    const entry = findCompanionApp(this.configStore.get().companionApps, id);
+    if (!entry) {
+      return {
+        ok: false,
+        alreadyRunning: false,
+        message: MSG.companion.unknown,
+      };
+    }
+    const result = await ensureCompanionRunning({ entry });
+    return {
+      ok: result.status === 'already-running' || result.status === 'launched',
+      alreadyRunning: result.status === 'already-running',
+      message: this.messageForCompanionLaunch(entry, result.status),
+    };
+  }
+
+  private messageForCompanionLaunch(
+    entry: CompanionAppEntry,
+    status: CompanionLaunchStatus,
+  ): string {
+    const name = entry.name.trim() || 'アプリ';
+    switch (status) {
+      case 'already-running':
+        return MSG.companion.alreadyRunning(name);
+      case 'launched':
+        return MSG.companion.launched(name);
+      case 'missing':
+        return MSG.companion.exeMissing(name);
+      case 'invalid':
+        return MSG.companion.exeInvalid(name);
+      default:
+        return MSG.companion.launchFailed(name);
     }
   }
 

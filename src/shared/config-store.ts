@@ -31,6 +31,7 @@ import { resetSettingsTab, type SettingsTabId } from './settings-tab-reset';
 import { normalizeVoicevoxHost } from '../tts/voicevox-url';
 import { formatVoicevoxDescriptionCredit } from '../tts/voicevox-credit';
 import { resolveVoicevoxExecutable } from '../tts/voicevox-launcher';
+import { normalizeCompanionApps } from './companion-apps';
 import {
   AppConfig,
   AppConfigSaveInput,
@@ -207,6 +208,7 @@ export const DEFAULT_CONFIG: AppConfig = {
   voicevoxPort: APP_CONFIG.voicevoxPort,
   voicevoxExePath: '',
   voicevoxLaunchOnStart: false,
+  companionApps: [],
   ttsRate: 0,
   ttsVolume: 100,
   beatMs: APP_CONFIG.beatMs,
@@ -446,6 +448,7 @@ export class ConfigStore {
         merged.voicevoxLaunchOnStart,
         DEFAULT_CONFIG.voicevoxLaunchOnStart,
       ),
+      companionApps: normalizeCompanionApps(merged.companionApps, merged),
       ttsRate: clampInt(merged.ttsRate, 0, -10, 10),
       ttsVolume: clampInt(merged.ttsVolume, 100, 0, 100),
       beatMs: clampInt(merged.beatMs, DEFAULT_CONFIG.beatMs, 50, 2000),
@@ -727,6 +730,7 @@ export class ConfigStore {
       mutedUsers: partial.mutedUsers ?? current.mutedUsers,
       blockedUsers: partial.blockedUsers ?? current.blockedUsers,
       nicknameMap: partial.nicknameMap ?? current.nicknameMap,
+      companionApps: partial.companionApps ?? current.companionApps,
       giftChimeByGiftId: partial.giftChimeByGiftId ?? current.giftChimeByGiftId,
       giftChimeVolumeByGiftId: partial.giftChimeVolumeByGiftId ?? current.giftChimeVolumeByGiftId,
       giftSpeakByGiftId: partial.giftSpeakByGiftId ?? current.giftSpeakByGiftId,

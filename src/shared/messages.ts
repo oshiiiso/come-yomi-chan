@@ -62,6 +62,25 @@ export const MSG = {
     voicevoxDescription: (credit: string) =>
       `この配信のコメント読み上げに ${credit} を使用しています。`,
   },
+  companion: {
+    alreadyRunning: (name: string) => `${name}はすでに起動しています`,
+    launching: (name: string) => `${name}を起動しています…`,
+    launched: (name: string) => `${name}を起動しました`,
+    exeMissing: (name: string) =>
+      `${name} が見つかりません。参照で場所を指定してください`,
+    exeInvalid: (name: string) => `${name} の実行ファイル（.exe）を指定してください`,
+    launchFailed: (name: string) => `${name}を起動できませんでした`,
+    pickTitle: (name: string) => `${name} の実行ファイルを選択`,
+    unknown: '対象のアプリが分かりません',
+    addLabel: 'アプリを追加',
+    removeLabel: '削除',
+    nameLabel: '表示名',
+    pathLabel: '場所',
+    launchLabel: '起動',
+    launchOnStartLabel: 'コメ読みちゃん起動時に一緒に起動する',
+    empty: 'まだありません。「アプリを追加」で .exe を選んでください',
+    atLimit: '一緒に起動するアプリは10個までです',
+  },
   ui: {
     initFailed: 'アプリの初期化に失敗しました',
     helpOpenLabel: 'ヘルプ',
@@ -222,7 +241,12 @@ export const MSG = {
     giftChimeStopButton: '停止',
     giftChimeTestFailed: '効果音のテストに失敗しました',
     soundFilesMissing:
-      '一部の効果音ファイルが見つかりません。テンプレ音で代用します。ファイルをもう一度選んでください。',
+      '効果音がアプリ内フォルダにありません。案内を見て、もう一度選んでください。',
+    soundFilesMissingTitle: '効果音ファイルが見つかりません',
+    soundFilesMissingLead:
+      '次の効果音がアプリ内のフォルダにありません。テンプレ音で代用します。',
+    soundFilesMissingHint:
+      '設定にはファイル名だけ保存しています（選んだときの場所は覚えていません）。該当の枠でもう一度ファイルを選んでください。プロファイルの読み込みでもファイル本体は含まれません。',
     giftChimeDiamondBandsHint:
       '上限を空にすると、それ以上のダイヤもその帯に含めます。帯は1つ以上必要です。帯に入らないダイヤは共通の音になります。帯が重なると保存できません。',
     giftChimeDiamondMinPlaceholder: '下限',
@@ -283,22 +307,31 @@ export const MSG = {
       events: 'フォローから入室までの表示・読み上げ・サウンド・アラートを最初の状態に戻します。',
       look: '配信ソースの見た目と動きを最初の状態に戻します。ポートは残します。',
       tts: '読み上げエンジンと速度などを最初の状態に戻します。',
-      app: '手前表示、明るさ、ショートカット、ログの最大行数を最初の状態に戻します。プロファイルは残します。',
+      app: '手前表示、明るさ、ショートカット、ログの最大行数、一緒に起動するアプリを最初の状態に戻します。プロファイルは残します。',
     },
     exportConfigLabel: 'プロファイルを書き出す',
     importConfigLabel: 'プロファイルを読み込む',
     transferConfigHint:
-      'プロファイルをファイルに書き出して、別の PC や再インストール後に戻せます。TikTok ID とポートは含みません。効果音やアラート画像のファイル自体は含まれません。同じ PC なら今のファイルを使います。別の PC では選び直してください。\n\n以前の「設定書き出し」ファイルも読み込めます。VOICEVOX の場所は別の PC だと直してください。',
+      'プロファイルを ZIP で書き出すと、設定に加えて効果音とアラート画像もまとめて保存できます（上限500MB）。TikTok ID とポートは含みません。以前の JSON だけのファイルも読み込めます（その場合は音・画像は含まれません）。VOICEVOX や OBS などの場所は別の PC だと直してください。',
+    companionAppsHint:
+      '「アプリを追加」で好きな .exe を選べます（最大10個）。Steam の VTube Studio などは、steamapps\\common 内の exe を指定します。このアプリを終了しても、起動した相手は閉じません。',
     exportProfileTitle: 'プロファイルの書き出し',
     exportProfileOk: 'プロファイルを書き出しました',
     exportProfileFailed: 'プロファイルの書き出しに失敗しました',
+    exportProfileTooLarge:
+      '効果音・アラート画像込みで500MBを超えるため書き出せません。不要なファイルを減らしてください',
+    exportProfileMissingMedia:
+      'プロファイルを書き出しました。ただしディスクに無い効果音・画像はZIPに入れていません。設定では参照されたままなので、必要なら選び直してから再度書き出してください',
     importProfileTitle: 'プロファイルの読み込み',
     importProfileConfirmTitle: 'プロファイルを読み込みますか？',
     importProfileConfirm:
-      '今の設定（TikTok ID とポート以外）を、ファイルの内容で上書きします。効果音ファイルは含まれません。VOICEVOXの場所は別のPCだと直してください。',
+      '今の設定（TikTok ID とポート以外）を、ファイルの内容で上書きします。ZIP に含まれる効果音とアラート画像も取り込みます（同名は上書き）。VOICEVOX や OBS などの場所は別のPCだと直してください。',
+    importProfileConfirmJson:
+      '今の設定（TikTok ID とポート以外）を、ファイルの内容で上書きします。この JSON には効果音・アラート画像の実体は含まれません。VOICEVOX や OBS などの場所は別のPCだと直してください。',
     importProfileOk: 'プロファイルを読み込みました',
     importProfileFailed: 'プロファイルの読み込みに失敗しました',
     importProfileInvalid: 'このファイルはコメ読みちゃんのプロファイルではありません',
+    importProfileTooLarge: 'ファイルが大きすぎます（ZIPは500MB、JSONは1MBまで）',
     importProfileFilter: 'プロファイル',
     importProfileLabel: '読み込む',
     profileNeedDisconnect: '配信に接続中はプロファイルを切り替えられません。切断してください',
@@ -881,6 +914,15 @@ export function getRendererCopy(): {
     saveOk: string;
     saveFailed: string;
     voicevoxLaunching: string;
+    companionLaunching: string;
+    companionAddLabel: string;
+    companionRemoveLabel: string;
+    companionNameLabel: string;
+    companionPathLabel: string;
+    companionLaunchLabel: string;
+    companionLaunchOnStartLabel: string;
+    companionEmpty: string;
+    companionAtLimit: string;
   viewerEmpty: string;
   viewerCleared: string;
   viewerStatusConnected: string;
@@ -1054,6 +1096,7 @@ export function getRendererCopy(): {
   exportConfigLabel: string;
   importConfigLabel: string;
   transferConfigHint: string;
+  companionAppsHint: string;
   confirmUserTitle: string;
   confirmUserHint: string;
   confirmUserButton: string;
@@ -1281,6 +1324,15 @@ export function getRendererCopy(): {
     saveOk: MSG.ui.saveOk,
     saveFailed: MSG.ui.saveFailed,
     voicevoxLaunching: MSG.tts.voicevoxLaunching,
+    companionLaunching: MSG.companion.launching('アプリ'),
+    companionAddLabel: MSG.companion.addLabel,
+    companionRemoveLabel: MSG.companion.removeLabel,
+    companionNameLabel: MSG.companion.nameLabel,
+    companionPathLabel: MSG.companion.pathLabel,
+    companionLaunchLabel: MSG.companion.launchLabel,
+    companionLaunchOnStartLabel: MSG.companion.launchOnStartLabel,
+    companionEmpty: MSG.companion.empty,
+    companionAtLimit: MSG.companion.atLimit,
     viewerEmpty: MSG.ui.viewerEmpty,
     viewerCleared: MSG.ui.viewerCleared,
     viewerStatusConnected: MSG.ui.viewerStatusConnected,
@@ -1445,6 +1497,7 @@ export function getRendererCopy(): {
     exportConfigLabel: MSG.ui.exportConfigLabel,
     importConfigLabel: MSG.ui.importConfigLabel,
     transferConfigHint: MSG.ui.transferConfigHint,
+    companionAppsHint: MSG.ui.companionAppsHint,
     confirmUserTitle: MSG.ui.confirmUserTitle,
     confirmUserHint: MSG.ui.confirmUserHint,
     confirmUserButton: MSG.ui.confirmUserButton,

@@ -16,12 +16,29 @@ function helpTopicForToast(text) {
 
 let toastClearTimer = 0;
 let toastEpoch = 0;
+let toastDismissBound = false;
 
 function clearToastTimer() {
   if (toastClearTimer) {
     window.clearTimeout(toastClearTimer);
     toastClearTimer = 0;
   }
+}
+
+function toastClearDelayMs(text, isError, hasHelp) {
+  if (hasHelp) {
+    return 10000;
+  }
+  const raw = String(text || '');
+  const lines = raw.split('\n').length;
+  const long = raw.length > 80 || lines > 1;
+  if (isError && long) {
+    return Math.min(30000, 8000 + lines * 2000);
+  }
+  if (isError) {
+    return 6000;
+  }
+  return 3500;
 }
 
 function scheduleToastClear(text, delayMs) {
@@ -38,6 +55,26 @@ function scheduleToastClear(text, delayMs) {
   }, delayMs);
 }
 
+function bindToastDismiss() {
+  if (toastDismissBound) {
+    return;
+  }
+  const el = $('toast');
+  if (!el) {
+    return;
+  }
+  toastDismissBound = true;
+  el.addEventListener('click', (event) => {
+    if (event.target instanceof HTMLElement && event.target.closest('.toast__help')) {
+      return;
+    }
+    if (!toastMessageText()) {
+      return;
+    }
+    setToast('');
+  });
+}
+
 /** 画面・タブ移動時。成功も失敗も残さない（フォーム検証の「出っぱなし」防止）。 */
 function clearOkToast() {
   if (!toastMessageText()) {
@@ -51,11 +88,14 @@ function setToast(text, isError = false) {
   if (!el) {
     return;
   }
+  bindToastDismiss();
   toastEpoch += 1;
   clearToastTimer();
   el.classList.toggle('is-error', Boolean(isError && text));
+  el.classList.toggle('is-dismissible', Boolean(text));
   el.replaceChildren();
   if (!text) {
+    el.removeAttribute('title');
     return;
   }
   const message = document.createElement('span');
@@ -74,6 +114,6 @@ function setToast(text, isError = false) {
     });
     el.append(button);
   }
-  // ヘルプ付きは少し長く残す。それ以外（重複追加など）は短く消す。
-  scheduleToastClear(text, topic ? 10000 : isError ? 4500 : 3500);
+  el.title = uiCopy.toastDismissHint || 'クリックで閉じる';
+  scheduleToastClear(text, toastClearDelayMs(text, isError, Boolean(topic)));
 }

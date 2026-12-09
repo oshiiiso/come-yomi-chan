@@ -1057,7 +1057,7 @@ async function init() {
     if (result.cancelled || !result.message) {
       return;
     }
-    setToast(result.message, !result.ok);
+    setToast(result.message, !result.ok || Boolean(result.warn));
   });
   $('btn-import-config')?.addEventListener('click', async () => {
     await settleFormSave();
@@ -1114,6 +1114,10 @@ async function init() {
       markClean();
     }
   });
+
+  if (typeof bindCompanionAppsUi === 'function') {
+    bindCompanionAppsUi();
+  }
   $('btn-copy-credit').addEventListener('click', async () => {
     const saved = await flushFormSave();
     if (!saved.ok) {

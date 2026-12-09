@@ -125,6 +125,13 @@ scripts/verify-pin-leave.js  # Electron で固定枠の逆再生退場
 | `voicevox-url.test.ts` | VOICEVOX の接続先はローカルだけ |
 | `voicevox-launcher.test.ts` | 実行ファイルの許可、よくあるインストール先、起動しない条件 |
 
+### 一緒に起動するアプリ
+
+| ファイル | 見ていること |
+|---|---|
+| `companion-apps.test.ts`（`src/test/shared/`） | exe 許可、表示名、起動中プロセス名、上限10、旧3枠からの移行 |
+| `companion-launcher.test.ts`（`src/test/app/`） | tasklist CSV、起動中スキップ、欠ける／不正パス、起動 |
+
 ### preload（`scripts/verify-preload.js`）
 
 隠れ窓で preload を読み、`window.liveTts` が付くかを見る。sandbox で相対 require が落ちていないかの確認。
@@ -142,6 +149,7 @@ scripts/verify-pin-leave.js  # Electron で固定枠の逆再生退場
 - `SessionManager` の通し（接続 → 表示 → 読み上げ）
 - トレイ、ショートカット登録、窓の表示
 - VOICEVOX 本体を実際に起動して読むこと（パス判定と偽物応答だけ）
+- OBS / TikTok LIVE Studio / VTube Studio 本体を実際に起動すること（パス判定と偽物プロセス一覧だけ）
 
 ## 足し方
 

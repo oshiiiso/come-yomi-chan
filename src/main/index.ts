@@ -117,10 +117,15 @@ async function setupApp(): Promise<void> {
   windowManager.applyWindowPrefs(configStore.get());
 
   mainWindow.webContents.once('did-finish-load', () => {
-    void session.launchVoicevoxOnStart()
-      .then(async (result) => {
-        if (result) {
-          windowManager.broadcast(IpcChannels.APP_NOTICE, result);
+    void session
+      .launchCompanionsOnStart()
+      .then(async (companions) => {
+        if (companions) {
+          windowManager.broadcast(IpcChannels.APP_NOTICE, companions);
+        }
+        const voicevox = await session.launchVoicevoxOnStart();
+        if (voicevox) {
+          windowManager.broadcast(IpcChannels.APP_NOTICE, voicevox);
         }
         const connected = await session.connectOnStart();
         if (connected) {

@@ -25,6 +25,10 @@ import type { ConfigProfile } from './config-profiles';
 import type { SpeechReplaceEntry } from './speech-replace-map';
 import type { CommentEmote } from './comment-emotes';
 import type { MainWindowBounds } from './window-bounds';
+import type { CompanionAppEntry } from './companion-apps';
+
+export type { CompanionAppEntry };
+
 export type LiveConnectionState =
   | 'disconnected'
   | 'connecting'
@@ -93,6 +97,7 @@ export interface AppConfig {
   voicevoxPort: number;
   voicevoxExePath: string;
   voicevoxLaunchOnStart: boolean;
+  companionApps: CompanionAppEntry[];
   ttsRate: number;
   ttsVolume: number;
   beatMs: number;

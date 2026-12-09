@@ -15,13 +15,26 @@ import { normalizeOverlayCopyKind, normalizeOverlayUrlKind } from '../../shared/
 import { sessionLogFileName, sessionLogRowsFromViewer, sessionLogTsv } from '../../shared/session-log';
 import {
   applyProfileToConfig,
-  buildProfileExport,
   createProfile,
-  profileExportFileName,
   profileFromImportPayload,
   profilePatchFromConfig,
 } from '../../shared/config-profiles';
-import { listMissingReferencedSoundFiles, listSoundFiles, saveSoundFile } from '../../shared/sound-files';
+import {
+  buildProfilePackagePayload,
+  defaultProfilePackageMediaDirs,
+  isProfilePackageZipPath,
+  PROFILE_JSON_IMPORT_MAX_BYTES,
+  profilePackageExportFileName,
+  readProfilePackageFile,
+  writeProfilePackageFile,
+} from '../../shared/profile-package';
+import {
+  formatMissingReferencedSoundsDetail,
+  listMissingReferencedSounds,
+  listSoundFiles,
+  saveSoundFile,
+  type MissingReferencedSound,
+} from '../../shared/sound-files';
 import { SOUND_FILE_EXTENSIONS } from '../../shared/sound-ref';
 import { saveAlertMediaFile } from '../../shared/alert-media-files';
 import { ALERT_MEDIA_FILE_EXTENSIONS } from '../../shared/event-alert';
@@ -30,6 +43,11 @@ import {
   isAllowedVoicevoxExecutable,
   voicevoxDialogDefaultPath,
 } from '../../tts/voicevox-launcher';
+import {
+  defaultCompanionNameFromExe,
+  findCompanionApp,
+  isAllowedCompanionExecutable,
+} from '../../shared/companion-apps';
 import { fitWindowToContent, WindowKind } from '../windows/fit-window';
 import { WindowManager } from '../windows/window-manager';
 import { ViewerEvent } from '../../shared/viewer-event';
@@ -280,16 +298,41 @@ export function registerIpcHandlers(
     return choice.response === 0;
   };
 
-  ipcMain.handle(IpcChannels.SAVE_CONFIG, async (_event, partial: unknown) => {
+  const notifyMissingSounds = async (
+    event: Electron.IpcMainInvokeEvent,
+    missing: MissingReferencedSound[],
+  ): Promise<void> => {
+    if (missing.length === 0) {
+      return;
+    }
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.MessageBoxOptions = {
+      type: 'warning',
+      buttons: ['OK'],
+      defaultId: 0,
+      title: MSG.ui.soundFilesMissingTitle,
+      message: MSG.ui.soundFilesMissingLead,
+      detail: `${formatMissingReferencedSoundsDetail(missing)}\n\n${MSG.ui.soundFilesMissingHint}`,
+    };
+    if (window) {
+      await dialog.showMessageBox(window, options);
+    } else {
+      await dialog.showMessageBox(options);
+    }
+  };
+
+  ipcMain.handle(IpcChannels.SAVE_CONFIG, async (event, partial: unknown) => {
     const previous = configStore.get();
     try {
       configStore.save((partial ?? {}) as AppConfigSaveInput);
       await applyLiveConfig(previous);
+      const missingSounds = listMissingReferencedSounds(configStore.get());
+      await notifyMissingSounds(event, missingSounds);
       return {
         ok: true,
         config: configStore.toView(),
-        message: MSG.ui.saveOk,
-        missingSoundFiles: listMissingReferencedSoundFiles(configStore.get()),
+        message: missingSounds.length ? MSG.ui.soundFilesMissing : MSG.ui.saveOk,
+        missingSoundFiles: missingSounds.map((item) => item.fileName),
       };
     } catch (error) {
       logger.error(`設定の保存に失敗しました: ${getErrorMessage(error)}`);
@@ -393,8 +436,8 @@ export function registerIpcHandlers(
         : createProfile('プロファイル', config);
       const options: Electron.SaveDialogOptions = {
         title: MSG.ui.exportProfileTitle,
-        defaultPath: profileExportFileName(profile.name),
-        filters: [{ name: MSG.ui.importProfileFilter, extensions: ['json'] }],
+        defaultPath: profilePackageExportFileName(profile.name),
+        filters: [{ name: MSG.ui.importProfileFilter, extensions: ['zip'] }],
       };
       const result = window
         ? await dialog.showSaveDialog(window, options)
@@ -402,9 +445,28 @@ export function registerIpcHandlers(
       if (result.canceled || !result.filePath) {
         return { ok: true, cancelled: true, message: '' };
       }
-      const payload = buildProfileExport(profile);
-      fs.writeFileSync(result.filePath, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
-      return { ok: true, cancelled: false, message: MSG.ui.exportProfileOk };
+      const destPath = result.filePath.toLowerCase().endsWith('.zip')
+        ? result.filePath
+        : `${result.filePath}.zip`;
+      const payload = buildProfilePackagePayload(profile);
+      const packed = await writeProfilePackageFile(destPath, payload, defaultProfilePackageMediaDirs());
+      if (!packed.ok) {
+        return {
+          ok: false,
+          cancelled: false,
+          message:
+            packed.reason === 'too_large'
+              ? MSG.ui.exportProfileTooLarge
+              : MSG.ui.exportProfileFailed,
+        };
+      }
+      const missingMedia = packed.missingSoundCount + packed.missingAlertMediaCount;
+      return {
+        ok: true,
+        cancelled: false,
+        warn: missingMedia > 0,
+        message: missingMedia > 0 ? MSG.ui.exportProfileMissingMedia : MSG.ui.exportProfileOk,
+      };
     } catch (error) {
       logger.error(`プロファイルの書き出しに失敗しました: ${getErrorMessage(error)}`);
       return { ok: false, cancelled: false, message: MSG.ui.exportProfileFailed };
@@ -420,7 +482,7 @@ export function registerIpcHandlers(
       const window = BrowserWindow.fromWebContents(event.sender);
       const openOptions: Electron.OpenDialogOptions = {
         title: MSG.ui.importProfileTitle,
-        filters: [{ name: MSG.ui.importProfileFilter, extensions: ['json'] }],
+        filters: [{ name: MSG.ui.importProfileFilter, extensions: ['zip', 'json'] }],
         properties: ['openFile'],
       };
       const picked = window
@@ -431,28 +493,66 @@ export function registerIpcHandlers(
       }
       const filePath = picked.filePaths[0];
       const stat = fs.statSync(filePath);
-      if (!stat.isFile() || stat.size > 1_000_000) {
+      if (!stat.isFile()) {
         return { ok: false, cancelled: false, message: MSG.ui.importProfileInvalid };
       }
-      const text = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        return { ok: false, cancelled: false, message: MSG.ui.importProfileInvalid };
+
+      let profile = null as ReturnType<typeof profileFromImportPayload>;
+      if (isProfilePackageZipPath(filePath)) {
+        const acceptedZip = await confirmWarning(
+          event,
+          MSG.ui.importProfileConfirmTitle,
+          MSG.ui.importProfileConfirm,
+          MSG.ui.importProfileLabel,
+        );
+        if (!acceptedZip) {
+          return { ok: true, cancelled: true, message: '' };
+        }
+        const unpacked = await readProfilePackageFile(
+          filePath,
+          defaultProfilePackageMediaDirs(),
+          configStore.get(),
+        );
+        if (!unpacked.ok) {
+          return {
+            ok: false,
+            cancelled: false,
+            message:
+              unpacked.reason === 'too_large'
+                ? MSG.ui.importProfileTooLarge
+                : unpacked.reason === 'invalid'
+                  ? MSG.ui.importProfileInvalid
+                  : MSG.ui.importProfileFailed,
+          };
+        }
+        profile = unpacked.profile;
+      } else {
+        if (stat.size > PROFILE_JSON_IMPORT_MAX_BYTES) {
+          return { ok: false, cancelled: false, message: MSG.ui.importProfileTooLarge };
+        }
+        const text = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(text);
+        } catch {
+          return { ok: false, cancelled: false, message: MSG.ui.importProfileInvalid };
+        }
+        profile = profileFromImportPayload(parsed, configStore.get());
+        if (!profile) {
+          return { ok: false, cancelled: false, message: MSG.ui.importProfileInvalid };
+        }
+        const accepted = await confirmWarning(
+          event,
+          MSG.ui.importProfileConfirmTitle,
+          MSG.ui.importProfileConfirmJson,
+          MSG.ui.importProfileLabel,
+        );
+        if (!accepted) {
+          return { ok: true, cancelled: true, message: '' };
+        }
       }
-      const profile = profileFromImportPayload(parsed, configStore.get());
       if (!profile) {
         return { ok: false, cancelled: false, message: MSG.ui.importProfileInvalid };
-      }
-      const accepted = await confirmWarning(
-        event,
-        MSG.ui.importProfileConfirmTitle,
-        MSG.ui.importProfileConfirm,
-        MSG.ui.importProfileLabel,
-      );
-      if (!accepted) {
-        return { ok: true, cancelled: true, message: '' };
       }
       const previous = configStore.get();
       const merged = applyProfileToConfig(previous, profile.config);
@@ -463,13 +563,14 @@ export function registerIpcHandlers(
         activeConfigProfileId: profile.id,
       });
       await applyLiveConfig(previous);
-      const missingSoundFiles = listMissingReferencedSoundFiles(configStore.get());
+      const missingSounds = listMissingReferencedSounds(configStore.get());
+      await notifyMissingSounds(event, missingSounds);
       return {
         ok: true,
         cancelled: false,
         config: configStore.toView(),
-        message: missingSoundFiles.length ? MSG.ui.soundFilesMissing : MSG.ui.importProfileOk,
-        missingSoundFiles,
+        message: missingSounds.length ? MSG.ui.soundFilesMissing : MSG.ui.importProfileOk,
+        missingSoundFiles: missingSounds.map((item) => item.fileName),
       };
     } catch (error) {
       logger.error(`プロファイルの読み込みに失敗しました: ${getErrorMessage(error)}`);
@@ -553,6 +654,67 @@ export function registerIpcHandlers(
     } catch (error) {
       logger.error(`VOICEVOX起動に失敗しました: ${getErrorMessage(error)}`);
       return { ok: false, message: MSG.tts.voicevoxLaunchFailed, alreadyRunning: false };
+    }
+  });
+
+  ipcMain.handle(IpcChannels.PICK_COMPANION_EXE, async (event, rawDefaultPath: unknown) => {
+    try {
+      const defaultPath =
+        typeof rawDefaultPath === 'string' && rawDefaultPath.trim()
+          ? rawDefaultPath.trim()
+          : '';
+      const window = BrowserWindow.fromWebContents(event.sender);
+      const options: Electron.OpenDialogOptions = {
+        title: MSG.companion.pickTitle('アプリ'),
+        defaultPath: defaultPath || undefined,
+        properties: ['openFile'],
+        filters: [{ name: '実行ファイル', extensions: ['exe'] }],
+      };
+      const result = window
+        ? await dialog.showOpenDialog(window, options)
+        : await dialog.showOpenDialog(options);
+      if (result.canceled || !result.filePaths[0]) {
+        return { ok: true, cancelled: true, path: '', name: '' };
+      }
+
+      const filePath = result.filePaths[0];
+      if (!isAllowedCompanionExecutable(filePath) || !fs.existsSync(filePath)) {
+        return {
+          ok: false,
+          cancelled: false,
+          path: '',
+          name: '',
+          message: MSG.companion.exeInvalid('アプリ'),
+        };
+      }
+      return {
+        ok: true,
+        cancelled: false,
+        path: filePath,
+        name: defaultCompanionNameFromExe(filePath),
+      };
+    } catch (error) {
+      logger.error(`一緒に起動するアプリの場所選択に失敗しました: ${getErrorMessage(error)}`);
+      return {
+        ok: false,
+        cancelled: false,
+        path: '',
+        name: '',
+        message: MSG.companion.unknown,
+      };
+    }
+  });
+
+  ipcMain.handle(IpcChannels.LAUNCH_COMPANION, async (_event, rawId: unknown) => {
+    try {
+      const id = typeof rawId === 'string' ? rawId.trim() : '';
+      if (!id || !findCompanionApp(configStore.get().companionApps, id)) {
+        return { ok: false, message: MSG.companion.unknown, alreadyRunning: false };
+      }
+      return await session.launchCompanion(id);
+    } catch (error) {
+      logger.error(`一緒に起動するアプリの起動に失敗しました: ${getErrorMessage(error)}`);
+      return { ok: false, message: MSG.companion.unknown, alreadyRunning: false };
     }
   });
 

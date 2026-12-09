@@ -203,6 +203,7 @@ function applyCopy(config) {
     ['reset-config-hint', 'resetConfigHint'],
     ['btn-reset-config', 'resetConfigLabel'],
     ['transfer-config-hint', 'transferConfigHint'],
+    ['companion-apps-hint', 'companionAppsHint'],
     ['btn-export-config', 'exportConfigLabel'],
     ['btn-import-config', 'importConfigLabel'],
     ['config-profile-hint', 'profileHint'],
@@ -440,6 +441,9 @@ function fillConfig(config) {
   $('voicevox-port').value = String(config.voicevoxPort ?? 50021);
   $('voicevox-exe').value = config.voicevoxExePath || config.voicevoxExeSuggested || '';
   $('voicevox-launch-on-start').checked = Boolean(config.voicevoxLaunchOnStart);
+  if (typeof setCompanionAppEntries === 'function') {
+    setCompanionAppEntries(config.companionApps ?? []);
+  }
   $('tts-rate').value = String(config.ttsRate ?? 0);
   $('tts-volume').value = String(config.ttsVolume ?? 100);
   $('beat-ms').value = String(config.beatMs ?? 300);
@@ -711,6 +715,8 @@ function collectConfig() {
     voicevoxPort: Number($('voicevox-port').value),
     voicevoxExePath: $('voicevox-exe').value.trim(),
     voicevoxLaunchOnStart: $('voicevox-launch-on-start').checked,
+    companionApps:
+      typeof readCompanionAppsFromDom === 'function' ? readCompanionAppsFromDom() : [],
     ttsRate: Number($('tts-rate').value),
     ttsVolume: Number($('tts-volume').value),
     beatMs: Number($('beat-ms').value),

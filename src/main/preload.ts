@@ -74,6 +74,9 @@ const api = {
   copyVoicevoxCredit: () => ipcRenderer.invoke('tts:copy-credit'),
   pickVoicevoxExe: () => ipcRenderer.invoke('tts:pick-voicevox'),
   launchVoicevox: () => ipcRenderer.invoke('tts:launch-voicevox'),
+  pickCompanionExe: (defaultPath?: string) =>
+    ipcRenderer.invoke('companion:pick-exe', defaultPath ?? ''),
+  launchCompanion: (id: string) => ipcRenderer.invoke('companion:launch', id),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   getViewerLog: () => ipcRenderer.invoke('viewer-log:get'),
   saveViewerLog: (rows: unknown[]) => ipcRenderer.invoke('viewer-log:save', rows),

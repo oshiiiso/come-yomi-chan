@@ -434,6 +434,15 @@
             <p class="hint" id="hotkey-hint">ボタンを押してから、使いたいキーを押します。入力欄にいるときは効きません。</p>
           </div>
           <div class="card">
+            <h2>一緒に起動するアプリ</h2>
+            <p class="hint" id="companion-apps-hint">「アプリを追加」で好きな .exe を選べます（最大10個）。Steam の VTube Studio などは、steamapps\common 内の exe を指定します。このアプリを終了しても、起動した相手は閉じません。</p>
+            <ul class="companion-apps" id="companion-apps-list" aria-label="一緒に起動するアプリ"></ul>
+            <p class="hint companion-apps__empty is-hidden" id="companion-apps-empty">まだありません。「アプリを追加」で .exe を選んでください</p>
+            <div class="row">
+              <button class="btn btn--ghost" id="btn-companion-add" type="button">アプリを追加</button>
+            </div>
+          </div>
+          <div class="card">
             <h2>プロファイル</h2>
             <p class="hint" id="config-profile-hint">見た目・読み上げ・フィルタなどを名前付きで保存し、切断中だけ切り替えられます。TikTok ID とポートは変わりません。</p>
             <label class="field">
@@ -464,12 +473,12 @@
           </div>
           <div class="card">
             <h2>設定</h2>
-            <p class="hint" id="transfer-config-hint">ファイルに書き出して、別のPCや再インストール後に戻せます。VOICEVOXの場所は別のPCだと直してください。</p>
+            <p class="hint" id="transfer-config-hint">ファイルに書き出して、別のPCや再インストール後に戻せます。VOICEVOX や OBS などの場所は別のPCだと直してください。</p>
             <div class="row">
               <button class="btn btn--ghost" id="btn-export-config" type="button">設定を書き出す</button>
               <button class="btn btn--ghost" id="btn-import-config" type="button">設定を読み込む</button>
             </div>
-            <p class="hint" id="reset-tab-hint-app">手前表示、明るさ、ショートカット、ログの最大行数を最初の状態に戻します。プロファイルは残します。</p>
+            <p class="hint" id="reset-tab-hint-app">手前表示、明るさ、ショートカット、ログの最大行数、一緒に起動するアプリを最初の状態に戻します。プロファイルは残します。</p>
             <div class="row">
               <button class="btn btn--ghost" type="button" id="btn-reset-tab-app" data-reset-tab="app">このタブを初期化する</button>
             </div>
@@ -2202,6 +2211,7 @@
     <script src="js/viewer-dock-view.js"></script>
     <script src="js/viewer-filter-ui.js"></script>
     <script src="js/viewer-user-menu.js"></script>
+    <script src="js/companion-apps-ui.js"></script>
     <script src="js/settings-form.js"></script>
     <script src="js/layout-ui.js"></script>
     <script src="js/settings-nav.js"></script>
