@@ -1057,7 +1057,7 @@ async function init() {
     if (result.cancelled || !result.message) {
       return;
     }
-    setToast(result.message, !result.ok || Boolean(result.warn));
+    setToast(result.message, !result.ok);
   });
   $('btn-import-config')?.addEventListener('click', async () => {
     await settleFormSave();

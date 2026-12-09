@@ -56,6 +56,7 @@ function dirtied(): AppConfig {
       name: 'OBS',
       exePath: 'C:\\Apps\\obs64.exe',
       launchOnStart: true,
+      runAsAdmin: true,
     },
   ];
   next.configProfiles = [

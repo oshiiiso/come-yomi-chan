@@ -48,8 +48,31 @@ export type ProfilePackageExportResult =
       alertMediaCount: number;
       missingSoundCount: number;
       missingAlertMediaCount: number;
+      missingSounds: string[];
+      missingAlertMedia: string[];
     }
   | { ok: false; reason: 'too_large' | 'write_failed'; message?: string };
+
+/** 書き出し時に ZIP へ入れられなかった音・画像の一覧行（トースト用）。 */
+const MAX_MISSING_MEDIA_DETAILS = 8;
+
+export function formatMissingProfilePackageMediaDetail(
+  missingSounds: string[],
+  missingAlertMedia: string[],
+): string {
+  const items = [
+    ...missingSounds.map((fileName) => `・効果音「${fileName}」`),
+    ...missingAlertMedia.map((fileName) => `・アラート画像「${fileName}」`),
+  ];
+  if (items.length === 0) {
+    return '';
+  }
+  const shown = items.slice(0, MAX_MISSING_MEDIA_DETAILS);
+  if (items.length > MAX_MISSING_MEDIA_DETAILS) {
+    shown.push(`・ほか${items.length - MAX_MISSING_MEDIA_DETAILS}件`);
+  }
+  return shown.join('\n');
+}
 
 export type ProfilePackageImportResult =
   | {
@@ -282,6 +305,10 @@ export async function writeProfilePackageFile(
   const existingAlertMedia = media.alertMedia.filter((name) =>
     fs.existsSync(path.join(mediaDirs.alertMediaDir, name)),
   );
+  const missingSounds = media.sounds.filter((name) => !existingSounds.includes(name));
+  const missingAlertMedia = media.alertMedia.filter(
+    (name) => !existingAlertMedia.includes(name),
+  );
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -350,8 +377,10 @@ export async function writeProfilePackageFile(
     ok: true,
     soundCount: existingSounds.length,
     alertMediaCount: existingAlertMedia.length,
-    missingSoundCount: media.sounds.length - existingSounds.length,
-    missingAlertMediaCount: media.alertMedia.length - existingAlertMedia.length,
+    missingSoundCount: missingSounds.length,
+    missingAlertMediaCount: missingAlertMedia.length,
+    missingSounds,
+    missingAlertMedia,
   };
 }
 

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   ensureCompanionRunning,
   parseTasklistCsv,
+  powershellSingleQuotedLiteral,
 } from '../../app/companion-launcher';
 
 test('tasklist CSV からイメージ名を取る', () => {
@@ -25,6 +26,7 @@ test('すでに起動中なら起動しない', async () => {
       name: 'OBS',
       exePath: 'C:\\Apps\\obs64.exe',
       launchOnStart: true,
+      runAsAdmin: false,
     },
     listRunning: async () => ['obs64.exe'],
     spawnProcess: async () => {
@@ -43,6 +45,7 @@ test('パスが無いときは起動しない', async () => {
       name: 'VTube Studio',
       exePath: '',
       launchOnStart: true,
+      runAsAdmin: false,
     },
     listRunning: async () => [],
     spawnProcess: async () => {
@@ -59,6 +62,7 @@ test('不正な実行ファイルパスは起動しない', async () => {
       name: 'VTube Studio',
       exePath: 'VTube Studio.bat',
       launchOnStart: false,
+      runAsAdmin: false,
     },
     listRunning: async () => [],
     spawnProcess: async () => {
@@ -71,19 +75,48 @@ test('不正な実行ファイルパスは起動しない', async () => {
 test('未起動なら実行ファイルを起動する', async () => {
   const exe = 'C:\\Steam\\steamapps\\common\\VTube Studio\\VTube Studio.exe';
   let spawned = '';
+  let runAsAdmin: boolean | undefined;
   const result = await ensureCompanionRunning({
     entry: {
       id: 'c4',
       name: 'VTube Studio',
       exePath: exe,
       launchOnStart: true,
+      runAsAdmin: false,
     },
     listRunning: async () => [],
     exists: (filePath) => filePath === exe,
-    spawnProcess: async (filePath) => {
+    spawnProcess: async (filePath, options) => {
       spawned = filePath;
+      runAsAdmin = options?.runAsAdmin;
     },
   });
   assert.equal(result.status, 'launched');
   assert.equal(spawned, exe);
+  assert.equal(runAsAdmin, false);
+});
+
+test('管理者として起動するときは runAsAdmin を渡す', async () => {
+  const exe = 'C:\\Apps\\needs-admin.exe';
+  let runAsAdmin: boolean | undefined;
+  const result = await ensureCompanionRunning({
+    entry: {
+      id: 'c5',
+      name: 'Admin App',
+      exePath: exe,
+      launchOnStart: false,
+      runAsAdmin: true,
+    },
+    listRunning: async () => [],
+    exists: () => true,
+    spawnProcess: async (_filePath, options) => {
+      runAsAdmin = options?.runAsAdmin;
+    },
+  });
+  assert.equal(result.status, 'launched');
+  assert.equal(runAsAdmin, true);
+});
+
+test('PowerShell 単一引用符は内側の引用を二重化する', () => {
+  assert.equal(powershellSingleQuotedLiteral(`C:\\Apps\\O'Brien\\a.exe`), `'C:\\Apps\\O''Brien\\a.exe'`);
 });

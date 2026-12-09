@@ -26,6 +26,7 @@ import {
   PROFILE_JSON_IMPORT_MAX_BYTES,
   profilePackageExportFileName,
   readProfilePackageFile,
+  formatMissingProfilePackageMediaDetail,
   writeProfilePackageFile,
 } from '../../shared/profile-package';
 import {
@@ -461,11 +462,17 @@ export function registerIpcHandlers(
         };
       }
       const missingMedia = packed.missingSoundCount + packed.missingAlertMediaCount;
+      if (missingMedia <= 0) {
+        return { ok: true, cancelled: false, message: MSG.ui.exportProfileOk };
+      }
+      const detail = formatMissingProfilePackageMediaDetail(
+        packed.missingSounds,
+        packed.missingAlertMedia,
+      );
       return {
         ok: true,
         cancelled: false,
-        warn: missingMedia > 0,
-        message: missingMedia > 0 ? MSG.ui.exportProfileMissingMedia : MSG.ui.exportProfileOk,
+        message: `${MSG.ui.exportProfileMissingMediaLead}\n${detail}\n${MSG.ui.exportProfileMissingMediaHint}`,
       };
     } catch (error) {
       logger.error(`プロファイルの書き出しに失敗しました: ${getErrorMessage(error)}`);

@@ -9,6 +9,7 @@ import {
   classifyProfilePackageEntry,
   collectProfilePackageMedia,
   estimateProfilePackageBytes,
+  formatMissingProfilePackageMediaDetail,
   normalizeProfilePackageEntryPath,
   PROFILE_PACKAGE_MAX_BYTES,
   profilePackageExportFileName,
@@ -84,6 +85,8 @@ test('ZIPの書き出しと読み込みで音・画像が戻る', async () => {
     assert.equal(written.alertMediaCount, 1);
     assert.equal(written.missingSoundCount, 0);
     assert.equal(written.missingAlertMediaCount, 0);
+    assert.deepEqual(written.missingSounds, []);
+    assert.deepEqual(written.missingAlertMedia, []);
   }
   assert.ok(fs.statSync(zipPath).size > 0);
   assert.ok(estimateProfilePackageBytes(payload, { soundsDir, alertMediaDir }) < PROFILE_PACKAGE_MAX_BYTES);
@@ -103,6 +106,43 @@ test('ZIPの書き出しと読み込みで音・画像が戻る', async () => {
   assert.equal(fs.readFileSync(path.join(importSoundsDir, 'a.mp3'), 'utf8'), 'sound-a');
   assert.equal(fs.readFileSync(path.join(importSoundsDir, 'ジャックポット.mp3'), 'utf8'), 'sound-jp');
   assert.equal(fs.readFileSync(path.join(importAlertDir, 'b.gif'), 'utf8'), 'gif-b');
+
+  fs.rmSync(root, { recursive: true, force: true });
+});
+
+test('ディスクに無い音・画像は missing に載せ ZIP には入れない', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'come-yomi-profile-miss-'));
+  const soundsDir = path.join(root, 'sounds');
+  const alertMediaDir = path.join(root, 'alert-media');
+  fs.mkdirSync(soundsDir, { recursive: true });
+  fs.mkdirSync(alertMediaDir, { recursive: true });
+  fs.writeFileSync(path.join(soundsDir, 'have.mp3'), Buffer.from('ok'));
+
+  const profile = createProfile('欠損', {
+    ...DEFAULT_CONFIG,
+    commentSound: { kind: 'file', fileName: 'have.mp3' },
+    giftChimeSound: { kind: 'file', fileName: 'gone.mp3' },
+    eventAlertMedia: {
+      ...DEFAULT_CONFIG.eventAlertMedia,
+      follow: { kind: 'file', fileName: 'gone.gif' },
+    },
+  });
+  const zipPath = path.join(root, 'pack.zip');
+  const written = await writeProfilePackageFile(zipPath, buildProfileExport(profile), {
+    soundsDir,
+    alertMediaDir,
+  });
+  assert.equal(written.ok, true);
+  if (written.ok) {
+    assert.equal(written.soundCount, 1);
+    assert.equal(written.alertMediaCount, 0);
+    assert.deepEqual(written.missingSounds, ['gone.mp3']);
+    assert.deepEqual(written.missingAlertMedia, ['gone.gif']);
+    assert.equal(
+      formatMissingProfilePackageMediaDetail(written.missingSounds, written.missingAlertMedia),
+      '・効果音「gone.mp3」\n・アラート画像「gone.gif」',
+    );
+  }
 
   fs.rmSync(root, { recursive: true, force: true });
 });

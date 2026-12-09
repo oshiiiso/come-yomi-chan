@@ -3,7 +3,7 @@
 const COMPANION_APPS_UI_MAX = 10;
 const COMPANION_NAME_UI_MAX = 40;
 
-/** @type {Array<{ id: string, name: string, exePath: string, launchOnStart: boolean }>} */
+/** @type {Array<{ id: string, name: string, exePath: string, launchOnStart: boolean, runAsAdmin: boolean }>} */
 let companionAppEntries = [];
 
 function companionAppsListEl() {
@@ -47,6 +47,7 @@ function normalizeCompanionAppEntriesUi(value) {
       name,
       exePath,
       launchOnStart: item.launchOnStart === true,
+      runAsAdmin: item.runAsAdmin === true,
     });
   }
   return out;
@@ -92,6 +93,7 @@ function renderCompanionAppsList() {
     'companionLaunchOnStartLabel',
     'コメ読みちゃん起動時に一緒に起動する',
   );
+  const runAsAdminLabel = companionCopy('companionRunAsAdminLabel', '管理者として起動する');
 
   list.replaceChildren();
   for (const entry of companionAppEntries) {
@@ -124,6 +126,10 @@ function renderCompanionAppsList() {
         <label class="check check--wrap">
           <input class="companion-apps__launch-on-start" type="checkbox" ${entry.launchOnStart ? 'checked' : ''} />
           <span>${escapeCompanionHtml(launchOnStartLabel)}</span>
+        </label>
+        <label class="check check--wrap">
+          <input class="companion-apps__run-as-admin" type="checkbox" ${entry.runAsAdmin ? 'checked' : ''} />
+          <span>${escapeCompanionHtml(runAsAdminLabel)}</span>
         </label>
       </div>
     `;
@@ -160,6 +166,7 @@ function readCompanionAppsFromDom() {
     const nameInput = item.querySelector('.companion-apps__name');
     const pathInput = item.querySelector('.companion-apps__path');
     const launchOnStart = item.querySelector('.companion-apps__launch-on-start');
+    const runAsAdmin = item.querySelector('.companion-apps__run-as-admin');
     next.push({
       id,
       name:
@@ -168,6 +175,7 @@ function readCompanionAppsFromDom() {
           : 'アプリ',
       exePath: pathInput instanceof HTMLInputElement ? pathInput.value.trim() : '',
       launchOnStart: launchOnStart instanceof HTMLInputElement ? launchOnStart.checked : false,
+      runAsAdmin: runAsAdmin instanceof HTMLInputElement ? runAsAdmin.checked : false,
     });
   }
   companionAppEntries = normalizeCompanionAppEntriesUi(next);
@@ -204,6 +212,7 @@ async function addCompanionAppFromPicker() {
     name: String(result.name ?? '').trim().slice(0, COMPANION_NAME_UI_MAX) || 'アプリ',
     exePath: String(result.path ?? '').trim(),
     launchOnStart: false,
+    runAsAdmin: false,
   });
   companionAppEntries = normalizeCompanionAppEntriesUi(companionAppEntries);
   renderCompanionAppsList();
@@ -312,7 +321,8 @@ function bindCompanionAppsUi() {
     if (
       target.classList.contains('companion-apps__name') ||
       target.classList.contains('companion-apps__path') ||
-      target.classList.contains('companion-apps__launch-on-start')
+      target.classList.contains('companion-apps__launch-on-start') ||
+      target.classList.contains('companion-apps__run-as-admin')
     ) {
       syncCompanionAppsFromDom();
       if (typeof noteFormChanged === 'function') {

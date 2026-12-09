@@ -26,6 +26,15 @@ export interface CompanionLaunchResult {
   name: string;
 }
 
+export type CompanionSpawnOptions = {
+  runAsAdmin?: boolean;
+};
+
+/** PowerShell の単一引用符リテラル（' は ''）。 */
+export function powershellSingleQuotedLiteral(value: string): string {
+  return `'${String(value).replace(/'/g, "''")}'`;
+}
+
 export async function listRunningProcessImageNames(
   options?: {
     exec?: (
@@ -83,7 +92,41 @@ export function parseTasklistCsv(stdout: string): string[] {
   return names;
 }
 
-export async function spawnCompanionProcess(exePath: string): Promise<void> {
+async function spawnCompanionElevated(exePath: string): Promise<void> {
+  const cwd = path.dirname(exePath);
+  const command = [
+    'Start-Process',
+    '-LiteralPath',
+    powershellSingleQuotedLiteral(exePath),
+    '-WorkingDirectory',
+    powershellSingleQuotedLiteral(cwd),
+    '-Verb',
+    'RunAs',
+  ].join(' ');
+  await new Promise<void>((resolve, reject) => {
+    execFile(
+      'powershell.exe',
+      ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', command],
+      { windowsHide: true },
+      (error) => {
+        if (error) {
+          reject(error);
+          return;
+        }
+        resolve();
+      },
+    );
+  });
+}
+
+export async function spawnCompanionProcess(
+  exePath: string,
+  options?: CompanionSpawnOptions,
+): Promise<void> {
+  if (options?.runAsAdmin && process.platform === 'win32') {
+    await spawnCompanionElevated(exePath);
+    return;
+  }
   await new Promise<void>((resolve, reject) => {
     const child = spawn(exePath, [], {
       cwd: path.dirname(exePath),
@@ -102,7 +145,7 @@ export async function spawnCompanionProcess(exePath: string): Promise<void> {
 export async function ensureCompanionRunning(options: {
   entry: CompanionAppEntry;
   listRunning?: () => Promise<string[]>;
-  spawnProcess?: (exePath: string) => Promise<void>;
+  spawnProcess?: (exePath: string, spawnOptions?: CompanionSpawnOptions) => Promise<void>;
   exists?: (filePath: string) => boolean;
 }): Promise<CompanionLaunchResult> {
   const entry = options.entry;
@@ -136,7 +179,7 @@ export async function ensureCompanionRunning(options: {
   }
 
   try {
-    await spawnProcess(configured);
+    await spawnProcess(configured, { runAsAdmin: entry.runAsAdmin === true });
   } catch (error) {
     logger.warning(`${label}の起動に失敗しました: ${getErrorMessage(error)}`);
     return { id: entry.id, name: label, status: 'failed', exePath: configured };

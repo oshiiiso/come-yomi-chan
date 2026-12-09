@@ -38,6 +38,9 @@ function toastClearDelayMs(text, isError, hasHelp) {
   if (isError) {
     return 6000;
   }
+  if (long) {
+    return Math.min(20000, 5000 + lines * 1500);
+  }
   return 3500;
 }
 

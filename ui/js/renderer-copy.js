@@ -221,10 +221,11 @@ let uiCopy = {
   companionPathLabel: '場所',
   companionLaunchLabel: '起動',
   companionLaunchOnStartLabel: 'コメ読みちゃん起動時に一緒に起動する',
+  companionRunAsAdminLabel: '管理者として起動する',
   companionEmpty: 'まだありません。「アプリを追加」で .exe を選んでください',
   companionAtLimit: '一緒に起動するアプリは10個までです',
   companionAppsHint:
-    '「アプリを追加」で好きな .exe を選べます（最大10個）。Steam の VTube Studio などは、steamapps\\common 内の exe を指定します。このアプリを終了しても、起動した相手は閉じません。',
+    '「アプリを追加」で好きな .exe を選べます（最大10個）。Steam のアプリは steamapps\\common 内の exe を指定します。このアプリを終了しても、起動した相手は閉じません。',
   viewerEmpty: '接続するとコメントがここに出ます',
   viewerCleared: 'コメント画面を消しました',
   viewerStatusConnected: '配信に接続しました',

@@ -117,12 +117,19 @@ async function setupApp(): Promise<void> {
   windowManager.applyWindowPrefs(configStore.get());
 
   mainWindow.webContents.once('did-finish-load', () => {
+    // 管理者起動の UAC 待ちで VOICEVOX／自動接続を止めない
     void session
       .launchCompanionsOnStart()
-      .then(async (companions) => {
+      .then((companions) => {
         if (companions) {
           windowManager.broadcast(IpcChannels.APP_NOTICE, companions);
         }
+      })
+      .catch((error) => {
+        logger.error(`起動時の一緒起動に失敗しました: ${getErrorMessage(error)}`);
+      });
+    void (async () => {
+      try {
         const voicevox = await session.launchVoicevoxOnStart();
         if (voicevox) {
           windowManager.broadcast(IpcChannels.APP_NOTICE, voicevox);
@@ -131,10 +138,10 @@ async function setupApp(): Promise<void> {
         if (connected) {
           windowManager.broadcast(IpcChannels.APP_NOTICE, connected);
         }
-      })
-      .catch((error) => {
+      } catch (error) {
         logger.error(`起動時の初期化に失敗しました: ${getErrorMessage(error)}`);
-      });
+      }
+    })();
   });
 
   mainWindow.once('ready-to-show', () => {

@@ -9,6 +9,8 @@ export interface CompanionAppEntry {
   name: string;
   exePath: string;
   launchOnStart: boolean;
+  /** Windows で UAC 付き起動する */
+  runAsAdmin: boolean;
 }
 
 export function isAllowedCompanionExecutable(filePath: string): boolean {
@@ -95,6 +97,7 @@ function normalizeOneCompanion(
     name,
     exePath,
     launchOnStart: record.launchOnStart === true,
+    runAsAdmin: record.runAsAdmin === true,
   };
 }
 
@@ -131,6 +134,7 @@ function legacyCompanionEntries(raw: Record<string, unknown>): CompanionAppEntry
         name: spec.name,
         exePath,
         launchOnStart,
+        runAsAdmin: false,
       },
       usedIds,
     );

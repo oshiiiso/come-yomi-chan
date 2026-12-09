@@ -41,8 +41,11 @@ test('一覧は上限10で正規化し、旧3枠から移行する', () => {
     name: `App${index}`,
     exePath: `C:\\Apps\\app${index}.exe`,
     launchOnStart: false,
+    runAsAdmin: index === 0,
   }));
   assert.equal(normalizeCompanionApps(many).length, COMPANION_APPS_MAX);
+  assert.equal(normalizeCompanionApps(many)[0]?.runAsAdmin, true);
+  assert.equal(normalizeCompanionApps(many)[1]?.runAsAdmin, false);
 
   const migrated = normalizeCompanionApps(undefined, {
     obsExePath: 'C:\\Apps\\obs64.exe',
@@ -55,11 +58,34 @@ test('一覧は上限10で正規化し、旧3枠から移行する', () => {
   assert.equal(migrated.length, 2);
   assert.equal(migrated[0]?.name, 'OBS');
   assert.equal(migrated[0]?.launchOnStart, true);
+  assert.equal(migrated[0]?.runAsAdmin, false);
   assert.equal(migrated[1]?.name, 'VTube Studio');
   assert.equal(
     migrated[1]?.exePath,
     'D:\\Steam\\steamapps\\common\\VTube Studio\\VTube Studio.exe',
   );
+});
+
+test('runAsAdmin は true のときだけ残す', () => {
+  const [kept] = normalizeCompanionApps([
+    {
+      id: 'c1',
+      name: 'Admin',
+      exePath: 'C:\\Apps\\a.exe',
+      launchOnStart: false,
+      runAsAdmin: true,
+    },
+  ]);
+  assert.equal(kept?.runAsAdmin, true);
+  const [off] = normalizeCompanionApps([
+    {
+      id: 'c2',
+      name: 'Normal',
+      exePath: 'C:\\Apps\\b.exe',
+      runAsAdmin: 'yes',
+    },
+  ]);
+  assert.equal(off?.runAsAdmin, false);
 });
 
 test('空の一覧は旧枠へフォールバックしない', () => {

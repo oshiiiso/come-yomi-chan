@@ -78,6 +78,7 @@ export const MSG = {
     pathLabel: '場所',
     launchLabel: '起動',
     launchOnStartLabel: 'コメ読みちゃん起動時に一緒に起動する',
+    runAsAdminLabel: '管理者として起動する',
     empty: 'まだありません。「アプリを追加」で .exe を選んでください',
     atLimit: '一緒に起動するアプリは10個までです',
   },
@@ -314,14 +315,15 @@ export const MSG = {
     transferConfigHint:
       'プロファイルを ZIP で書き出すと、設定に加えて効果音とアラート画像もまとめて保存できます（上限500MB）。TikTok ID とポートは含みません。以前の JSON だけのファイルも読み込めます（その場合は音・画像は含まれません）。VOICEVOX や OBS などの場所は別の PC だと直してください。',
     companionAppsHint:
-      '「アプリを追加」で好きな .exe を選べます（最大10個）。Steam の VTube Studio などは、steamapps\\common 内の exe を指定します。このアプリを終了しても、起動した相手は閉じません。',
+      '「アプリを追加」で好きな .exe を選べます（最大10個）。Steam のアプリは steamapps\\common 内の exe を指定します。このアプリを終了しても、起動した相手は閉じません。',
     exportProfileTitle: 'プロファイルの書き出し',
     exportProfileOk: 'プロファイルを書き出しました',
     exportProfileFailed: 'プロファイルの書き出しに失敗しました',
     exportProfileTooLarge:
       '効果音・アラート画像込みで500MBを超えるため書き出せません。不要なファイルを減らしてください',
-    exportProfileMissingMedia:
-      'プロファイルを書き出しました。ただしディスクに無い効果音・画像はZIPに入れていません。設定では参照されたままなので、必要なら選び直してから再度書き出してください',
+    exportProfileMissingMediaLead:
+      'プロファイルを書き出しました。次のファイルはディスクに無かったのでZIPに入れていません。',
+    exportProfileMissingMediaHint: '必要なら選び直してから再度書き出してください',
     importProfileTitle: 'プロファイルの読み込み',
     importProfileConfirmTitle: 'プロファイルを読み込みますか？',
     importProfileConfirm:
@@ -921,6 +923,7 @@ export function getRendererCopy(): {
     companionPathLabel: string;
     companionLaunchLabel: string;
     companionLaunchOnStartLabel: string;
+    companionRunAsAdminLabel: string;
     companionEmpty: string;
     companionAtLimit: string;
   viewerEmpty: string;
@@ -1331,6 +1334,7 @@ export function getRendererCopy(): {
     companionPathLabel: MSG.companion.pathLabel,
     companionLaunchLabel: MSG.companion.launchLabel,
     companionLaunchOnStartLabel: MSG.companion.launchOnStartLabel,
+    companionRunAsAdminLabel: MSG.companion.runAsAdminLabel,
     companionEmpty: MSG.companion.empty,
     companionAtLimit: MSG.companion.atLimit,
     viewerEmpty: MSG.ui.viewerEmpty,

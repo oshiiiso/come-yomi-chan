@@ -130,7 +130,7 @@ scripts/verify-pin-leave.js  # Electron で固定枠の逆再生退場
 | ファイル | 見ていること |
 |---|---|
 | `companion-apps.test.ts`（`src/test/shared/`） | exe 許可、表示名、起動中プロセス名、上限10、旧3枠からの移行 |
-| `companion-launcher.test.ts`（`src/test/app/`） | tasklist CSV、起動中スキップ、欠ける／不正パス、起動 |
+| `companion-launcher.test.ts`（`src/test/app/`） | tasklist CSV、起動中スキップ、欠ける／不正パス、起動、管理者起動フラグ |
 
 ### preload（`scripts/verify-preload.js`）
 
