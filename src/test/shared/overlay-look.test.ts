@@ -11,7 +11,7 @@ import {
 } from '../../shared/overlay-look';
 
 test('見た目プリセットは標準から派生する', () => {
-  assert.deepEqual([...OVERLAY_THEMES], ['dark', 'light', 'minimal', 'live', 'neon']);
+  assert.deepEqual([...OVERLAY_THEMES], ['dark', 'light', 'minimal', 'live', 'neon', 'chat']);
   assert.equal(OVERLAY_LOOK_PRESETS.dark.theme, 'dark');
   assert.equal(DEFAULT_OVERLAY_LOOK.fontSize, 20);
   assert.equal(
@@ -25,6 +25,11 @@ test('見た目プリセットは標準から派生する', () => {
   assert.equal(OVERLAY_LOOK_PRESETS.live.bgOpacity, 0);
   assert.equal(OVERLAY_LOOK_PRESETS.live.showAvatar, false);
   assert.equal(OVERLAY_LOOK_PRESETS.light.theme, 'light');
+  assert.equal(OVERLAY_LOOK_PRESETS.chat.theme, 'chat');
+  assert.equal(OVERLAY_LOOK_PRESETS.chat.showAvatar, true);
+  assert.equal(OVERLAY_LOOK_PRESETS.chat.align, 'left');
+  assert.equal(OVERLAY_LOOK_PRESETS.chat.itemRadius, 18);
+  assert.equal(OVERLAY_LOOK_PRESETS.chat.bgOpacity, 92);
 });
 
 test('壊れた見た目設定は初期値に戻す', () => {

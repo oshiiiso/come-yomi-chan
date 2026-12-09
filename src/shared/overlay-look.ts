@@ -7,7 +7,7 @@ import {
   type OverlayMotionSpeed,
 } from './overlay-motion';
 
-export const OVERLAY_THEMES = ['dark', 'light', 'minimal', 'live', 'neon'] as const;
+export const OVERLAY_THEMES = ['dark', 'light', 'minimal', 'live', 'neon', 'chat'] as const;
 export type OverlayTheme = (typeof OVERLAY_THEMES)[number];
 
 export const OVERLAY_ALIGNS = ['full', 'left', 'right'] as const;
@@ -98,6 +98,15 @@ export const OVERLAY_LOOK_PRESETS: Record<string, OverlayLook> = {
     bgOpacity: 78,
     itemRadius: 16,
     neonHue: DEFAULT_NEON_HUE,
+  },
+  chat: {
+    ...DEFAULT_OVERLAY_LOOK,
+    theme: 'chat',
+    bgOpacity: 92,
+    showAvatar: true,
+    giftIconSize: 36,
+    itemRadius: 18,
+    align: 'left',
   },
 };
 

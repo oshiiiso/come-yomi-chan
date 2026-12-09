@@ -272,6 +272,8 @@ export class SessionManager extends EventEmitter {
     this.repeatSpeech.clear();
     this.superFanJoinDedupe.clear();
     this.memberJoinDedupe.clear();
+    // サンプル出しっぱなしだと本番コメント／ランキングを被せる
+    this.clearOverlaySamplesOnConnect();
     this.setStatus('connecting', MSG.connection.connecting);
     try {
       await this.watcher.start(uniqueId);
@@ -1111,15 +1113,37 @@ export class SessionManager extends EventEmitter {
   clearOverlay(kind: OverlayUrlKind | 'all' = 'all'): void {
     const target = kind === 'all' ? 'all' : normalizeOverlayUrlKind(kind);
     if (target === 'all' || target === 'chat') {
+      this.chatSampleSignature = '';
       this.overlay.clearRoles(['chat']);
     }
     if (target === 'all' || target === 'alerts') {
+      this.alertSampleTimingKey = '';
       this.overlay.clearRoles(['alerts']);
     }
     if (target === 'all' || target === 'ranking') {
       this.clearRankingSampleLoopTimer();
       this.publishRankingIfChanged(true);
     }
+  }
+
+  /** 接続操作時は「表示を消す」と同じく、配信ソースのサンプル周回を止める */
+  private clearOverlaySamplesOnConnect(): void {
+    this.clearOverlay('all');
+  }
+
+  /**
+   * 配信に繋がったとき用。サンプルが出ているときだけ消す。
+   * 無条件 clear だと、配信中の再接続で本番コメントまで消える。
+   */
+  private clearOverlaySamplesIfActive(): void {
+    const hasSamples =
+      this.overlay.hasLatchedSample('chat') ||
+      this.overlay.hasLatchedSample('alerts') ||
+      this.rankingSampleLoopActive;
+    if (!hasSamples) {
+      return;
+    }
+    this.clearOverlay('all');
   }
 
   clearOverlayPin(): void {
@@ -1287,6 +1311,8 @@ export class SessionManager extends EventEmitter {
       this.lastConnectError = '';
       this.streamStartedAtMs = streamStartedAtMs ?? null;
       this.roomStats = null;
+      // 待機中に出されたサンプルだけ止める（再接続で本番コメントは消さない）
+      this.clearOverlaySamplesIfActive();
       this.setStatus('live', MSG.connection.live);
       this.persistTestGifts(this.watcher.listGifts());
       void this.ensureOverlayListening({ force: true }).catch((error) => {
@@ -1758,7 +1784,9 @@ export class SessionManager extends EventEmitter {
       try {
         const playback = resolveGiftChimePlayback({
           giftId: current.giftId,
+          giftName: current.giftName,
           diamondCount: current.diamondCount,
+          catalog: this.watcher.listGifts(),
           speakByGiftId: config.giftSpeakByGiftId,
           byGiftIdSound: config.giftChimeByGiftId,
           byGiftIdVolume: config.giftChimeVolumeByGiftId,

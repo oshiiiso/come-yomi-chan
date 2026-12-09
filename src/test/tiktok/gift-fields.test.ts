@@ -63,6 +63,17 @@ test('ギフトIDを取る', () => {
   assert.equal(giftIdFromEvent({ giftId: '5655' }), '5655');
   assert.equal(giftIdFromEvent({ gift: { id: 12 } }), '12');
   assert.equal(giftIdFromEvent({ giftDetails: { gift_id: '99' } }), '99');
+  assert.equal(
+    giftIdFromEvent({
+      gift: {
+        id: {
+          toNumber: () => 7501,
+          toString: () => '7501',
+        },
+      },
+    }),
+    '7501',
+  );
   assert.equal(giftIdFromEvent({}), '');
 });
 

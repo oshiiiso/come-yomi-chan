@@ -283,7 +283,20 @@ function asNumber(value: unknown, fallback = 0): number {
 }
 
 function asBoolean(value: unknown): boolean {
-  return value === true || value === 1;
+  if (value === true || value === 1) {
+    return true;
+  }
+  if (value === false || value === 0 || value == null) {
+    return false;
+  }
+  if (typeof value === 'string') {
+    const text = value.trim().toLowerCase();
+    return text === '1' || text === 'true' || text === 'yes';
+  }
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value !== 0;
+  }
+  return false;
 }
 
 function pickUser(raw: Record<string, unknown>, streamerId = ''): OverlayUser {

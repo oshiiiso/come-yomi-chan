@@ -146,6 +146,21 @@ export function enableAllGiftSpeakIds(
   return out;
 }
 
+/** 個別ファイル音が付いているギフトをオンにする（選択だけしてチェック忘れの救済）。 */
+export function enableGiftSpeakIdsWithCustomSounds(
+  current: Record<string, boolean> | undefined,
+  byGiftIdSound: Record<string, SoundRef> | undefined,
+): Record<string, boolean> {
+  const out = normalizeGiftSpeakById(current);
+  for (const [rawId, sound] of Object.entries(byGiftIdSound ?? {})) {
+    const id = String(rawId || '').trim();
+    if (id && sound?.kind === 'file') {
+      out[id] = true;
+    }
+  }
+  return out;
+}
+
 export function catalogGiftIds(raw: unknown): string[] {
   if (!Array.isArray(raw)) {
     return [];
@@ -242,6 +257,50 @@ export function resolveGiftChimeSound(
   return normalizeGiftSoundRef(fallback ?? DEFAULT_GIFT_SOUND_REF);
 }
 
+/** 配信の giftId が一覧とずれても、名前＋ダイヤで同じギフトの ID を拾う */
+export function giftChimeLookupIds(params: {
+  giftId?: string;
+  giftName?: string;
+  diamondCount?: number;
+  catalog?: Iterable<{
+    id?: string;
+    name?: string;
+    sourceName?: string;
+    diamondCount?: number;
+  }>;
+}): string[] {
+  const ids: string[] = [];
+  const seen = new Set<string>();
+  const push = (raw: unknown) => {
+    const id = String(raw ?? '').trim();
+    if (!id || seen.has(id)) {
+      return;
+    }
+    seen.add(id);
+    ids.push(id);
+  };
+  push(params.giftId);
+  const name = String(params.giftName || '').trim();
+  const diamonds = Math.max(0, Math.floor(Number(params.diamondCount) || 0));
+  if (!name || !params.catalog) {
+    return ids;
+  }
+  for (const gift of params.catalog) {
+    const giftName = String(gift?.name || '').trim();
+    const sourceName = String(gift?.sourceName || '').trim();
+    if (giftName !== name && sourceName !== name) {
+      continue;
+    }
+    const giftDiamonds = Math.max(0, Math.floor(Number(gift?.diamondCount) || 0));
+    // 配信側にダイヤがあるときは同じダイヤだけ（0の一覧行へ誤結合しない）
+    if (diamonds > 0 && giftDiamonds !== diamonds) {
+      continue;
+    }
+    push(gift?.id);
+  }
+  return ids;
+}
+
 /**
  * ギフトサウンドの最終解決。
  * 有効チェック → 個別ファイル → ダイヤ帯 → 共通テンプレ。
@@ -249,7 +308,15 @@ export function resolveGiftChimeSound(
  */
 export function resolveGiftChimePlayback(params: {
   giftId?: string;
+  giftName?: string;
   diamondCount?: number;
+  lookupIds?: string[];
+  catalog?: Iterable<{
+    id?: string;
+    name?: string;
+    sourceName?: string;
+    diamondCount?: number;
+  }>;
   speakByGiftId?: Record<string, boolean>;
   byGiftIdSound?: Record<string, SoundRef>;
   byGiftIdVolume?: Record<string, number>;
@@ -259,16 +326,30 @@ export function resolveGiftChimePlayback(params: {
   requireEnabled?: boolean;
 }): { sound: SoundRef; volume: number } | null {
   const requireEnabled = params.requireEnabled !== false;
-  if (requireEnabled && !shouldSpeakGiftById(params.giftId, params.speakByGiftId)) {
+  const ids =
+    Array.isArray(params.lookupIds) && params.lookupIds.length > 0
+      ? params.lookupIds.map((id) => String(id || '').trim()).filter(Boolean)
+      : giftChimeLookupIds({
+          giftId: params.giftId,
+          giftName: params.giftName,
+          diamondCount: params.diamondCount,
+          catalog: params.catalog,
+        });
+  const soundIds = requireEnabled
+    ? ids.filter((id) => shouldSpeakGiftById(id, params.speakByGiftId))
+    : ids;
+  if (requireEnabled && soundIds.length === 0) {
     return null;
   }
-  const id = String(params.giftId || '').trim();
-  const custom = id ? params.byGiftIdSound?.[id] : undefined;
-  if (custom?.kind === 'file') {
-    return {
-      sound: normalizeGiftSoundRef(custom),
-      volume: giftChimeVolumeForId(id, params.byGiftIdVolume),
-    };
+  // 有効な ID の個別音だけ見る（別ギフトのオフ設定音を拾わない）
+  for (const id of soundIds) {
+    const custom = params.byGiftIdSound?.[id];
+    if (custom?.kind === 'file') {
+      return {
+        sound: normalizeGiftSoundRef(custom),
+        volume: giftChimeVolumeForId(id, params.byGiftIdVolume),
+      };
+    }
   }
   const band = findGiftChimeDiamondBand(
     params.diamondCount ?? 0,

@@ -88,6 +88,7 @@ import {
   DEFAULT_GIFT_CHIME_VOLUME,
   catalogGiftIds,
   enableAllGiftSpeakIds,
+  enableGiftSpeakIdsWithCustomSounds,
   ensureGiftChimeDiamondBands,
   normalizeGiftChimeDestinations,
   normalizeGiftChimeVolume,
@@ -141,7 +142,7 @@ type StoreSchema = {
   config: StoredConfig;
 };
 
-const CONFIG_VERSION = 5;
+const CONFIG_VERSION = 6;
 
 function overlayUrlFrom(port: number): string {
   return overlayPublicUrl(port);
@@ -409,11 +410,19 @@ export class ConfigStore {
     const commentNotifyMode = normalizeCommentNotifyMode(merged.commentNotifyMode);
     const events = normalizeEvents(merged.events);
     const wasDiamondMatch = wasGiftChimeDiamondMatchMode(merged.giftChimeMatchMode);
+    const giftChimeByGiftId = normalizeGiftSoundRefMap(merged.giftChimeByGiftId);
     let giftSpeakByGiftId = normalizeGiftSpeakById(merged.giftSpeakByGiftId);
     if (wasDiamondMatch) {
       giftSpeakByGiftId = enableAllGiftSpeakIds(
         giftSpeakByGiftId,
         catalogGiftIds(merged.cachedTestGifts),
+      );
+    }
+    // v6未満: 個別音だけ付けて有効チェックを忘れたギフトをオンにする
+    if (version < 6) {
+      giftSpeakByGiftId = enableGiftSpeakIdsWithCustomSounds(
+        giftSpeakByGiftId,
+        giftChimeByGiftId,
       );
     }
 
@@ -481,10 +490,10 @@ export class ConfigStore {
       giftChimeVolume: normalizeGiftChimeVolume(
         merged.giftChimeVolume ?? DEFAULT_GIFT_CHIME_VOLUME,
       ),
-      giftChimeByGiftId: normalizeGiftSoundRefMap(merged.giftChimeByGiftId),
+      giftChimeByGiftId,
       giftChimeVolumeByGiftId: pruneGiftChimeVolumeById(
         normalizeGiftChimeVolumeById(merged.giftChimeVolumeByGiftId),
-        normalizeGiftSoundRefMap(merged.giftChimeByGiftId),
+        giftChimeByGiftId,
       ),
       giftSpeakByGiftId,
       giftChimeDiamondBands: ensureGiftChimeDiamondBands(merged.giftChimeDiamondBands, {

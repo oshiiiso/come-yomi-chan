@@ -24,6 +24,7 @@ export const OVERLAY_COMMENT_COLOR_BY_LOOK_PRESET: Record<string, string> = {
   minimal: '#ffffff',
   live: '#ffffff',
   neon: '#f8fafc',
+  chat: '#111827',
 };
 
 export function templateAccentColorsFromNamePalette(

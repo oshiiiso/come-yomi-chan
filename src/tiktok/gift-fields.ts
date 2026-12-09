@@ -23,6 +23,29 @@ function asString(value: unknown, fallback = ''): string {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return String(value);
   }
+  if (typeof value === 'bigint') {
+    return String(value);
+  }
+  // protobuf Long など
+  if (value && typeof value === 'object') {
+    const record = value as { toNumber?: () => number; toString?: () => string };
+    if (typeof record.toNumber === 'function') {
+      try {
+        const num = record.toNumber();
+        if (Number.isFinite(num)) {
+          return String(Math.trunc(num));
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (typeof record.toString === 'function') {
+      const text = String(record.toString());
+      if (text && text !== '[object Object]') {
+        return text;
+      }
+    }
+  }
   return fallback;
 }
 

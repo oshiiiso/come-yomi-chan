@@ -896,6 +896,10 @@ async function pickGiftChimeForId(giftId) {
     return;
   }
   giftChimeByGiftId[id] = { kind: 'file', fileName: result.fileName };
+  // 個別音を選んだら有効もオン（試し聞きは通るがライブは有効チェック必須）
+  if (typeof giftSpeakByGiftId === 'object' && giftSpeakByGiftId) {
+    giftSpeakByGiftId[id] = true;
+  }
   if (!Object.prototype.hasOwnProperty.call(giftChimeVolumeByGiftId, id)) {
     giftChimeVolumeByGiftId[id] = normalizeGiftChimeVolumeUi(giftChimeVolume);
   }
@@ -1174,6 +1178,33 @@ function resolveBuiltinTemplateId(payload) {
 let soundLevelRaf = 0;
 let soundLevelWrap = null;
 let soundLevelDisplayed = 0;
+let appAudioUnlockBound = false;
+
+/** 最初の操作で AudioContext を起こす（ライブ効果音の自動再生用） */
+function unlockAppAudioContext() {
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) {
+    return;
+  }
+  if (!appChimeContext) {
+    appChimeContext = new AudioCtx();
+  }
+  if (appChimeContext.state === 'suspended') {
+    void appChimeContext.resume().catch(() => undefined);
+  }
+}
+
+function ensureAppAudioUnlockBound() {
+  if (appAudioUnlockBound) {
+    return;
+  }
+  appAudioUnlockBound = true;
+  const unlock = () => {
+    unlockAppAudioContext();
+  };
+  document.addEventListener('pointerdown', unlock, true);
+  document.addEventListener('keydown', unlock, true);
+}
 
 function cssAttrValue(value) {
   return String(value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -1374,29 +1405,8 @@ function playUrlWithGain(url, gain, onFail, onEnded, levelWrap) {
     }
     finish();
   };
-  const stopAudio = (audio) => {
-    try {
-      audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
-    } catch {
-      // ignore
-    }
-  };
-
-  if (safeGain <= 1 && !levelWrap) {
-    const audio = new Audio(url);
-    audio.volume = safeGain;
-    audio.addEventListener('ended', finish);
-    audio.addEventListener('error', recoverOrFinish);
-    void audio.play().catch(recoverOrFinish);
-    return () => {
-      stopAudio(audio);
-      finish();
-    };
-  }
-
-  // 100超、または試し聞きのレベル表示は decodeAudioData + GainNode（CORS 付き /sounds 前提）
+  // ライブ再生も試し聞きと同じ Web Audio 経路にする。
+  // HTMLAudioElement は操作直後以外で play() が拒否され、無音のまま終わることがある。
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) {
     recoverOrFinish();
@@ -1530,6 +1540,7 @@ function playAppSound(payload) {
   if (commentSoundMutedUi) {
     return;
   }
+  unlockAppAudioContext();
   appChimeQueue.push(payload);
   while (appChimeQueue.length > APP_CHIME_QUEUE_MAX) {
     appChimeQueue.shift();
@@ -1827,6 +1838,7 @@ async function toggleGiftChimePreview(giftId, sound, volume) {
 }
 
 function bindGiftNotifyAndProfiles() {
+  ensureAppAudioUnlockBound();
   for (const wrap of document.querySelectorAll(
     '.gift-chime-row__volume, .gift-chime-band__volume-controls',
   )) {

@@ -7,6 +7,7 @@ import {
   diamondBandsOverlap,
   defaultGiftChimeDiamondBand,
   enableAllGiftSpeakIds,
+  enableGiftSpeakIdsWithCustomSounds,
   enableIncomingGiftSpeak,
   ensureGiftChimeDiamondBands,
   findGiftChimeDiamondBand,
@@ -153,6 +154,20 @@ test('旧ダイヤ数モード移行はカタログのギフトを全部オン�
   );
 });
 
+test('個別ファイル音があるギフトは有効にする', () => {
+  assert.deepEqual(
+    enableGiftSpeakIdsWithCustomSounds(
+      { '1': true },
+      {
+        '1': { kind: 'file', fileName: 'a.wav' },
+        '2': { kind: 'file', fileName: 'b.wav' },
+        '3': { kind: 'template', id: 'gift' },
+      },
+    ),
+    { '1': true, '2': true },
+  );
+});
+
 test('サウンドのときは鳴らし先をアプリだけにする', () => {
   assert.deepEqual(
     normalizeGiftChimeDestinations({
@@ -292,6 +307,44 @@ test('再生解決はチェック→個別→帯→共通の順', () => {
       commonSound: common,
       commonVolume: 90,
       requireEnabled: false,
+    }),
+    { sound: bandFile, volume: 40 },
+  );
+
+  // 配信側 ID がずれても、名前＋ダイヤでカタログ ID の個別音を拾う
+  assert.deepEqual(
+    resolveGiftChimePlayback({
+      giftId: '99999',
+      giftName: 'ニャオ',
+      diamondCount: 1,
+      catalog: [
+        { id: '7501', name: 'ニャオ', sourceName: 'Meow', diamondCount: 1 },
+      ],
+      speakByGiftId: { '7501': true },
+      byGiftIdSound: { '7501': file },
+      byGiftIdVolume: { '7501': 25 },
+      bands,
+      commonSound: common,
+      commonVolume: 90,
+    }),
+    { sound: file, volume: 25 },
+  );
+
+  // 有効なギフトから、別ギフト（オフ）の個別音は拾わない
+  assert.deepEqual(
+    resolveGiftChimePlayback({
+      giftId: '9',
+      giftName: 'ニャオ',
+      diamondCount: 1,
+      catalog: [
+        { id: '9', name: 'ニャオ', diamondCount: 1 },
+        { id: '7501', name: 'ニャオ', sourceName: 'Meow', diamondCount: 1 },
+      ],
+      speakByGiftId: { '9': true },
+      byGiftIdSound: { '7501': file },
+      bands,
+      commonSound: common,
+      commonVolume: 90,
     }),
     { sound: bandFile, volume: 40 },
   );

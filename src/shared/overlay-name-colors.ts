@@ -24,6 +24,8 @@ export const OVERLAY_NAME_COLORS_BY_LOOK_PRESET: Record<string, OverlayNameColor
   minimal: [...DEFAULT_OVERLAY_NAME_COLORS],
   live: ['#ff8fb1', '#7ec8ff', '#ffe566', '#d0bfff', '#8ef0c0'],
   neon: ['#67e8f9', '#e879f9', '#f0abfc', '#fde047', '#86efac'],
+  // LINE風: 名前は吹き出し外（映像上）なので明るい色
+  chat: ['#5eead4', '#93c5fd', '#fcd34d', '#f9a8d4', '#86efac'],
 };
 
 const PALETTE_SIZE = DEFAULT_OVERLAY_NAME_COLORS.length;

@@ -7,6 +7,7 @@ const OVERLAY_COMMENT_COLOR_BY_LOOK_PRESET = {
   minimal: '#ffffff',
   live: '#ffffff',
   neon: '#f8fafc',
+  chat: '#111827',
 };
 
 function templateAccentColorsFromNamePalette(palette, presetId = 'dark') {
