@@ -92,25 +92,27 @@ export function parseTasklistCsv(stdout: string): string[] {
   return names;
 }
 
-async function spawnCompanionElevated(exePath: string): Promise<void> {
+/** 管理者起動用。Hidden の Start-Process -Verb RunAs は UAC が出ず失敗しやすい。 */
+export function buildCompanionElevateCommand(exePath: string): string {
   const cwd = path.dirname(exePath);
-  const command = [
-    'Start-Process',
-    '-LiteralPath',
-    powershellSingleQuotedLiteral(exePath),
-    '-WorkingDirectory',
-    powershellSingleQuotedLiteral(cwd),
-    '-Verb',
-    'RunAs',
-  ].join(' ');
+  return [
+    '$shell = New-Object -ComObject Shell.Application',
+    // File, Args, Directory, Verb, ShowCmd(1=通常)
+    `$shell.ShellExecute(${powershellSingleQuotedLiteral(exePath)}, '', ${powershellSingleQuotedLiteral(cwd)}, 'runas', 1)`,
+  ].join('; ');
+}
+
+async function spawnCompanionElevated(exePath: string): Promise<void> {
+  const command = buildCompanionElevateCommand(exePath);
   await new Promise<void>((resolve, reject) => {
     execFile(
       'powershell.exe',
-      ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', command],
-      { windowsHide: true },
-      (error) => {
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', command],
+      { windowsHide: true, windowsVerbatimArguments: false },
+      (error, _stdout, stderr) => {
         if (error) {
-          reject(error);
+          const detail = String(stderr || '').trim();
+          reject(detail ? new Error(detail) : error);
           return;
         }
         resolve();

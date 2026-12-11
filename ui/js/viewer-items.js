@@ -420,7 +420,10 @@ function appendViewerStatusLine(notice) {
 
   const time = document.createElement('time');
   time.className = 'viewer__time';
-  const receivedAt = new Date().toISOString();
+  const receivedAt =
+    typeof notice.receivedAt === 'string' && notice.receivedAt
+      ? notice.receivedAt
+      : new Date().toISOString();
   time.dateTime = receivedAt;
   time.textContent = formatViewerTime(receivedAt);
 
@@ -473,6 +476,7 @@ function appendViewerEvent(payload) {
     appendViewerStatusLine({
       kind: payload.statusKind,
       text: String(payload.displayText || '').trim(),
+      receivedAt: typeof payload.receivedAt === 'string' ? payload.receivedAt : '',
     });
     return;
   }

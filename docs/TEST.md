@@ -72,7 +72,7 @@ scripts/verify-pin-leave.js  # Electron で固定枠の逆再生退場
 | `overlay-pin.test.ts` | 固定枠の秒数・種類別秒数・待ち上限。コメントは対象外、旧 subscribe はスパファン。種類を外した待ちと、固定枠オフ時の振り分け。出しっぱなしは枠が使えるときだけ |
 | `overlay-name-colors.test.ts` | 配信ソースの名前色5色の正規化とユーザーごとの色割り当て |
 | `speech-replace-map.test.ts` | 読み上げ用置換辞書の正規化・適用・テキスト解析・上限 |
-| `viewer-log-persist.test.ts` | コメント画面ログの復元行・件数上限・古い行の捨て |
+| `viewer-log-persist.test.ts` | コメント画面ログの復元行・件数上限・古い行の捨て・接続／切断行 |
 | `overlay-url.test.ts` | LIVE Studio 向け URL と公開ホスト。コピー kind と URL 束 |
 | `ui-mirrors.test.ts` | `src/shared` と `ui/js` / `ui/overlay` の定数ミラー（URL kind・名前色・テンプレ差し込み・ファンレベ） |
 | `ui-theme.test.ts` | アプリの明るさ（system / dark / light） |

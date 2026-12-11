@@ -142,7 +142,7 @@ export function registerIpcHandlers(
   };
 
   session.on('viewer', (event: ViewerEvent) => {
-    if (event.sample || event.statusKind) {
+    if (event.sample) {
       return;
     }
     const maxRows = configStore.get().viewerLogMaxRows ?? DEFAULT_VIEWER_LOG_MAX_ROWS;
@@ -161,7 +161,14 @@ export function registerIpcHandlers(
       giftImageUrl: event.giftImageUrl || undefined,
       commentEmotes: event.commentEmotes?.length ? event.commentEmotes : undefined,
       displayParts: event.displayParts?.length ? event.displayParts : undefined,
+      statusKind:
+        event.statusKind === 'connected' || event.statusKind === 'disconnected'
+          ? event.statusKind
+          : undefined,
       badges: (() => {
+        if (event.statusKind) {
+          return undefined;
+        }
         const u = event.user;
         if (!u) return undefined;
         const b: ViewerPersistRow['badges'] = {};
@@ -917,6 +924,8 @@ export function registerIpcHandlers(
         portal: MSG.ui.viewerTypePortal,
         like: MSG.ui.viewerTypeLike,
         member: MSG.ui.viewerTypeMember,
+        connected: MSG.ui.viewerTypeConnected,
+        disconnected: MSG.ui.viewerTypeDisconnected,
       };
       fs.writeFileSync(result.filePath, `\uFEFF${sessionLogTsv(rows, typeLabels)}`, 'utf8');
       return { ok: true, cancelled: false, message: MSG.ui.viewerLogSaved };

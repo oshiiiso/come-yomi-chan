@@ -91,6 +91,36 @@ test('ギフト名などの表示パーツは復元用に残す', () => {
   ]);
 });
 
+test('接続・切断のステータス行も復元用に残す', () => {
+  const rows = normalizeViewerPersistRows(
+    [
+      {
+        receivedAt: '2026-01-01T00:00:00.000Z',
+        type: 'comment',
+        displayText: '配信に接続しました',
+        statusKind: 'connected',
+      },
+      {
+        receivedAt: '2026-01-01T01:00:00.000Z',
+        type: 'comment',
+        displayText: '切断しました',
+        statusKind: 'disconnected',
+      },
+      {
+        receivedAt: '2026-01-01T02:00:00.000Z',
+        type: 'comment',
+        displayText: '無視',
+        statusKind: 'nope',
+      },
+    ],
+    1000,
+  );
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].statusKind, 'connected');
+  assert.equal(rows[1].statusKind, 'disconnected');
+  assert.equal(rows[2].statusKind, undefined);
+});
+
 test('コメントの絵文字画像は復元用に残す', () => {
   const rows = normalizeViewerPersistRows(
     [

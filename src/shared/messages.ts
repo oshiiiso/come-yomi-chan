@@ -626,6 +626,8 @@ export const MSG = {
     viewerTypePortal: 'ポータル',
     viewerTypeLike: 'いいね',
     viewerTypeMember: '入室',
+    viewerTypeConnected: '接続',
+    viewerTypeDisconnected: '切断',
     confirmUserTitle: 'このアカウントに接続しますか？',
     confirmUserHint: '違う人ならやめて、TikTok ID を直してください。',
     confirmUserButton: 'この人で接続',

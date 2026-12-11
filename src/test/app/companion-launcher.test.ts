@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  buildCompanionElevateCommand,
   ensureCompanionRunning,
   parseTasklistCsv,
   powershellSingleQuotedLiteral,
@@ -119,4 +120,13 @@ test('管理者として起動するときは runAsAdmin を渡す', async () =>
 
 test('PowerShell 単一引用符は内側の引用を二重化する', () => {
   assert.equal(powershellSingleQuotedLiteral(`C:\\Apps\\O'Brien\\a.exe`), `'C:\\Apps\\O''Brien\\a.exe'`);
+});
+
+test('管理者起動コマンドは空白つきパスを ShellExecute runas にする', () => {
+  const exe = 'E:\\TikTok LIVE Studio\\1.41.2\\TikTok LIVE Studio.exe';
+  const command = buildCompanionElevateCommand(exe);
+  assert.match(command, /Shell\.Application/);
+  assert.match(command, /'runas'/);
+  assert.match(command, /TikTok LIVE Studio\.exe/);
+  assert.match(command, /1\.41\.2/);
 });

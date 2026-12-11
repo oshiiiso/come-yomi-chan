@@ -6,6 +6,7 @@ import {
   sessionLogFileName,
   sessionLogRowsFromViewer,
   sessionLogTsv,
+  sessionLogTypeLabel,
   SessionLogRow,
 } from '../../shared/session-log';
 
@@ -55,11 +56,47 @@ test('コメント画面の保存行を書き出し用に揃える', () => {
       giftCount: 2,
       diamondCount: 2,
     },
+    {
+      receivedAt: '2026-09-06T01:20:00.000+09:00',
+      type: 'comment',
+      displayText: '配信に接続しました',
+      statusKind: 'connected',
+    },
   ]);
-  assert.equal(rows.length, 1);
+  assert.equal(rows.length, 2);
   assert.equal(rows[0].type, 'gift');
   assert.equal(rows[0].giftName, 'バラ');
   assert.equal(rows[0].giftCount, 2);
+  assert.equal(rows[1].statusKind, 'connected');
+  assert.equal(rows[1].displayText, '配信に接続しました');
+});
+
+test('書き出しの種類は接続・切断を分けて出す', () => {
+  const labels = { comment: 'コメント', connected: '接続', disconnected: '切断' };
+  assert.equal(
+    sessionLogTypeLabel({ type: 'comment', statusKind: 'connected' }, labels),
+    '接続',
+  );
+  assert.equal(
+    sessionLogTypeLabel({ type: 'comment', statusKind: 'disconnected' }, labels),
+    '切断',
+  );
+  assert.equal(sessionLogTypeLabel({ type: 'comment' }, labels), 'コメント');
+  const tsv = sessionLogTsv(
+    [
+      {
+        ...sampleRow(''),
+        comment: '',
+        displayText: '配信に接続しました',
+        uniqueId: '',
+        nickname: '',
+        statusKind: 'connected',
+      },
+    ],
+    labels,
+  );
+  assert.ok(tsv.includes('接続'));
+  assert.ok(tsv.includes('配信に接続しました'));
 });
 
 test('古い行は上限を超えたら捨てる', () => {

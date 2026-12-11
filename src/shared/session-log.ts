@@ -1,4 +1,5 @@
 import { OverlayEventType } from './types';
+import type { ViewerStatusKind } from './viewer-event';
 
 export const SESSION_LOG_MAX_ROWS = 5000;
 
@@ -12,6 +13,7 @@ export interface SessionLogRow {
   giftName: string;
   giftCount: number;
   diamondCount: number;
+  statusKind?: ViewerStatusKind;
 }
 
 export function pushSessionLog(rows: SessionLogRow[], row: SessionLogRow): SessionLogRow[] {
@@ -39,19 +41,40 @@ function formatLogTime(value: string): string {
 
 /** コメント画面の保存行を書き出し用の形にする。 */
 export function sessionLogRowsFromViewer(
-  rows: Array<Partial<SessionLogRow> & { type?: OverlayEventType }>,
+  rows: Array<
+    Partial<SessionLogRow> & { type?: OverlayEventType; statusKind?: ViewerStatusKind }
+  >,
 ): SessionLogRow[] {
-  return rows.map((row) => ({
-    receivedAt: String(row.receivedAt || ''),
-    type: row.type || 'comment',
-    uniqueId: String(row.uniqueId || ''),
-    nickname: String(row.nickname || ''),
-    comment: String(row.comment || ''),
-    displayText: String(row.displayText || ''),
-    giftName: String(row.giftName || ''),
-    giftCount: Number(row.giftCount) || 0,
-    diamondCount: Number(row.diamondCount) || 0,
-  }));
+  return rows.map((row) => {
+    const next: SessionLogRow = {
+      receivedAt: String(row.receivedAt || ''),
+      type: row.type || 'comment',
+      uniqueId: String(row.uniqueId || ''),
+      nickname: String(row.nickname || ''),
+      comment: String(row.comment || ''),
+      displayText: String(row.displayText || ''),
+      giftName: String(row.giftName || ''),
+      giftCount: Number(row.giftCount) || 0,
+      diamondCount: Number(row.diamondCount) || 0,
+    };
+    if (row.statusKind === 'connected' || row.statusKind === 'disconnected') {
+      next.statusKind = row.statusKind;
+    }
+    return next;
+  });
+}
+
+export function sessionLogTypeLabel(
+  row: Pick<SessionLogRow, 'type' | 'statusKind'>,
+  typeLabels: Record<string, string>,
+): string {
+  if (row.statusKind === 'connected') {
+    return typeLabels.connected || typeLabels.comment || row.type;
+  }
+  if (row.statusKind === 'disconnected') {
+    return typeLabels.disconnected || typeLabels.comment || row.type;
+  }
+  return typeLabels[row.type] || row.type;
 }
 
 export function sessionLogTsv(
@@ -64,7 +87,7 @@ export function sessionLogTsv(
     lines.push(
       [
         formatLogTime(row.receivedAt),
-        typeLabels[row.type] || row.type,
+        sessionLogTypeLabel(row, typeLabels),
         row.uniqueId.replace(/^@/, ''),
         row.nickname,
         row.comment,

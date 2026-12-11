@@ -1,5 +1,6 @@
 import { normalizeCommentEmotes, type CommentEmote } from './comment-emotes';
 import { canonicalOverlayType, type OverlayDisplayPart, type OverlayEventType } from './types';
+import type { ViewerStatusKind } from './viewer-event';
 
 export interface ViewerPersistBadges {
   isFanClub?: boolean;
@@ -26,6 +27,8 @@ export interface ViewerPersistRow {
   commentEmotes?: CommentEmote[];
   displayParts?: OverlayDisplayPart[];
   badges?: ViewerPersistBadges;
+  /** 接続開始・切断など、コメント画面のステータス行 */
+  statusKind?: ViewerStatusKind;
 }
 
 export const DEFAULT_VIEWER_LOG_MAX_ROWS = 1000;
@@ -166,6 +169,9 @@ function normalizePersistRow(raw: unknown): ViewerPersistRow | null {
   const badges = normalizeBadges(record.badges);
   if (badges) {
     row.badges = badges;
+  }
+  if (record.statusKind === 'connected' || record.statusKind === 'disconnected') {
+    row.statusKind = record.statusKind;
   }
   return row;
 }

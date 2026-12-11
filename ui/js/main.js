@@ -133,6 +133,10 @@ async function init() {
               giftImageUrl: row.giftImageUrl || '',
               commentEmotes: Array.isArray(row.commentEmotes) ? row.commentEmotes : [],
               displayParts: Array.isArray(row.displayParts) ? row.displayParts : [],
+              statusKind:
+                row.statusKind === 'connected' || row.statusKind === 'disconnected'
+                  ? row.statusKind
+                  : undefined,
               user: {
                 uniqueId: row.uniqueId || '',
                 nickname: row.nickname || '',
